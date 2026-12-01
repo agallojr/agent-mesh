@@ -524,7 +524,7 @@ git gate allows a push in `spaces/core`, `spaces/lore` and `spaces/tmp`);
 `submodule <path>` (each code submodule at the bus's pin, with no change);
 `leftovers` (no untracked or ignored file under `memory/` or `agent-tmp/`
 before the split; on a `--migrating` node only an `INFO` count); `agent
-swe-<role>` (the six SWE Pod role definitions resolve in the Claude Code
+swe-<role>` (the seven SWE Pod role definitions resolve in the Claude Code
 config); and `skill <name>` (the pod's skills and the mesh skills resolve,
 `mesh-scratch` included). A project space's URL and any other product skill
 get an `INFO` line, not counted. Each `MISSING` line ends with the step that
