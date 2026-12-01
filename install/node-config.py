@@ -27,7 +27,9 @@ from typing import Dict, List, Optional, Set
 ALLOW = ["Bash", "Read", "Edit", "Write", "Glob", "Grep", "WebSearch",
          "WebFetch"]
 DENY = ["Bash(sudo)", "Bash(sudo:*)"]
-GIT_DENY = re.compile(r"^Bash\(git (add|commit|push)")
+# Only a blanket deny of a gated verb, such as Bash(git push:*), gives way to
+# the gate. A narrower deny (force-push, say) is kept: the gate allows it.
+GIT_DENY = re.compile(r"^Bash\(git (add|commit|push)(:\*| ?\*)?\)$")
 IMPORT = re.compile(r"^@(\S+)\s*$")
 SPACES_BLOCK = """spaces:
   - {id: core, path: spaces/core, access: rw, librarian: librarian}

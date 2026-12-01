@@ -223,7 +223,7 @@ new_mesh() {
   done
 
   step "Scaffold the bus at ${BUS_PATH}"
-  if [ -d "${BUS_PATH}/.git" ] \
+  if [ -e "${BUS_PATH}/.git" ] \
      && git -C "$BUS_PATH" rev-parse -q --verify HEAD >/dev/null; then
     say "bus already scaffolded here; pushing it"
   else
@@ -259,7 +259,7 @@ new_mesh() {
 # --- join a mesh --------------------------------------------------------------
 join_mesh() {
   step "Join the mesh at ${BUS_URL}"
-  if [ -d "${BUS_PATH}/.git" ]; then
+  if [ -e "${BUS_PATH}/.git" ]; then
     local have; have=$(git -C "$BUS_PATH" remote get-url origin 2>/dev/null || true)
     [ "$(url_base "$have")" = "$(url_base "$BUS_URL")" ] \
       || die "${BUS_PATH} is a clone of ${have:-nothing}, not the bus; pass --path"
@@ -366,7 +366,7 @@ setup_node() {
 
 # --- main ---------------------------------------------------------------------
 if [ "$PINNED" = yes ]; then
-  [ -d "${BUS_PATH}/.git" ] || die "--pinned needs the bus clone at --path"
+  [ -e "${BUS_PATH}/.git" ] || die "--pinned needs the bus clone at --path"
 else
   state=$(remote_state "$BUS_URL")
   case "$state" in
