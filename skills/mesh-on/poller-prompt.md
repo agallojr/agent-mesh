@@ -73,9 +73,10 @@ them verbatim):
   number in the `max workers:` line of `mesh-workers.sh cap`, from
   `MESH_MAX_WORKERS` in the identity env; 3 when unset or not usable)
 
-One more value is yours to make, once, at startup: `WORKERS_DIR`, your
-workers folder (see "Then — make your workers folder" below). Wherever
-«WORKERS_DIR» appears, use its literal absolute path.
+Two more values are yours to make, once, at startup: `WORKERS_DIR`, your
+workers folder, and `GRANTS_DIR`, this node's git-grant folder (see "Then —
+make your workers folder" below). Wherever «WORKERS_DIR» or «GRANTS_DIR»
+appears, use its literal absolute path.
 
 ## First — report your model (once, at startup)
 
@@ -107,6 +108,19 @@ restarted poller starts with no workers (a task an earlier poller left
 `running` stays as it is, and a `task.cancel` naming it sets it `cancelled`,
 step 3). Each worker is one subfolder, `«WORKERS_DIR»/<task id>/` (step 4d),
 and counts against «MAX_WORKERS» until you remove it; make nothing else there.
+
+Then, in one Bash call, make and clear the git-grant folder, and keep the
+literal absolute path it prints as «GRANTS_DIR»:
+
+```
+d=${CLAUDE_CODE_CONFIG_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}/mesh-git-grants; mkdir -p "$d" && rm -f "$d"/* && echo "$d"
+```
+
+A grant lets one worker's executor commit to and push one `change/<id>`
+branch in its own code checkout (step 4b3); the git gate reads the folder.
+Every grant belongs to a worker of this session, so a restarted poller clears
+it. Wherever you remove a worker's subfolder, remove its grant in the same
+call: `rm -rf «WORKERS_DIR»/<id> «GRANTS_DIR»/<id>`.
 
 ## Absolute git rule
 
@@ -300,8 +314,8 @@ commit rule"). The paths to name, step by step:
      (result, result files, terminal status, one sync), then 4e2 and 4f.
      **Otherwise** the task was cancelled (step 3) or timed out (below) while
      its executor ran on, or it is not yours: publish nothing (no result, no
-     result file, no status write). Either way, remove the subfolder last:
-     `rm -rf «WORKERS_DIR»/<id>`.
+     result file, no status write). Either way, remove the subfolder and its
+     grant last: `rm -rf «WORKERS_DIR»/<id> «GRANTS_DIR»/<id>`.
    - `TIMEOUT <id>`: the task has passed its deadline with no `.done`.
      **Stop the worker** in two steps:
      a. `«SKILL_DIR»/mesh-workers.sh stop «WORKERS_DIR» <id>`, one Bash call:
@@ -423,6 +437,24 @@ commit rule"). The paths to name, step by step:
         lead can tell the operator. Sync, and move to the next task.
       - Keep the space's literal absolute path, `«REPO»/<path>`, for the
         executor's prompt (see "Dispatching an executor").
+   b3. **Check the task's git grant, if it asks for one** (PROTOCOL §5). A
+      SWE Pod build or doc task may carry
+      `git_grant: {repo: <name>, branch: change/<id>}`: its executor will
+      commit to and push that one branch, from a checkout of its own. Check,
+      reading only, that:
+      - the task has `project:`, and the space b2 loaded has a `pod.yaml`;
+      - `<name>` is a key under `repos:` in that `pod.yaml`; its `remote:` is
+        the grant's remote;
+      - the branch matches `^change/[a-z0-9][a-z0-9-]*$`, and the space's
+        `changes/<id>/spec.md` (`<id>` is the branch less `change/`) has a
+        line that starts `- approved:`;
+      - this node's AGENT_ROLES holds `swe.build` or `swe.doc`;
+      - `git ls-remote --heads <remote> <branch>` lists the branch.
+
+      If any check fails, write status `blocked` with `error` set to
+      `GIT GRANT <name> <branch>: <the check that failed>`, sync, and move to
+      the next task. Otherwise keep the repo name, its remote and the branch
+      for step 4d.
    c. Write status `running`, sync.
    d. **Start the worker, then go on.** In one Bash call, make the worker's
       subfolder and write its deadline, the task's `timeout_min` × 60 s from
@@ -439,7 +471,26 @@ commit rule"). The paths to name, step by step:
       offers that parameter; in an interactive session it does not, and runs
       the executor in the background anyway. Either way the call returns at
       once ("Async agent launched ..."), with the executor's agent id: write
-      that id to `«WORKERS_DIR»/<id>/executor`. Then **go on to the next line
+      that id to `«WORKERS_DIR»/<id>/executor`.
+
+      **A task with a git grant** (step 4b3): before you dispatch its
+      executor, make its checkout and its grant, each command in its own
+      Bash call, with the literal values:
+
+      ```
+      git clone -q --branch <branch> <remote> «WORKERS_DIR»/<id>/code/<name>
+      printf 'path=%s\nbranch=%s\nremote=%s\nexpires=%s\n' «WORKERS_DIR»/<id>/code/<name> <branch> <remote> "$(cat «WORKERS_DIR»/<id>/deadline)" > «GRANTS_DIR»/<id>
+      git -C «WORKERS_DIR»/<id>/code/<name> push --dry-run origin <branch>
+      ```
+
+      The dry-run push proves both the gate's grant and this node's
+      credential. If any of the three fails, run
+      `rm -rf «WORKERS_DIR»/<id> «GRANTS_DIR»/<id>`, write status `failed`
+      with `error` set to `GIT GRANT <name> <branch>: <the failing step>`,
+      sync, and move to the next task; dispatch no executor. The grant
+      expires at the worker's deadline even if nothing removes it.
+
+      Then **go on to the next line
       without waiting**; after the last one, re-park on the scanner (step 0).
       The scanner gives `FINISHED <id>` once the executor has written its
       `.done`, or `TIMEOUT <id>` at the deadline (step 2). An executor's own
@@ -457,14 +508,16 @@ commit rule"). The paths to name, step by step:
 
       **Result files** (PROTOCOL §5.1). If the executor listed files under
       `files:`, publish them before the sync. First run
-      `find «STAGING» -type l`: if it prints anything, publish no file from
+      `find «STAGING» -path «STAGING»/code -prune -o -type l -print` (a
+      granted task's code checkout is never published, so its links do not
+      count): if it prints anything, publish no file from
       this task, and name the links in the result's body. A link could
       publish a file from elsewhere on this node, such as the credentials
       file. Otherwise, for each `<rel>` the executor listed:
       - Check the path: relative, `/`-separated, with no empty, `.`, `..` or
         `.git` segment, not listed twice, and not one of the worker's control
         files: a `<rel>` equal to `deadline`, `executor`, `pids`, `RESULT.md`
-        or `.done` is never published. Check that `«STAGING»/<rel>` is
+        or `.done`, or under `code/`, is never published. Check that `«STAGING»/<rel>` is
         a regular file, then run these with `<file>` that file, quoted:
 
         ```
@@ -490,7 +543,8 @@ commit rule"). The paths to name, step by step:
       sync: one commit carries the status, the result and any files, naming
       `status/<id>.json`, `outbox/«AGENT_ID»/<id>-result.md` and, if files
       were published, `outbox/«AGENT_ID»/<id>-files`. Then remove the
-      worker's subfolder, `rm -rf «WORKERS_DIR»/<id>`, whether or not it held
+      worker's subfolder and its grant,
+      `rm -rf «WORKERS_DIR»/<id> «GRANTS_DIR»/<id>`, whether or not it held
       files: that frees its slot.
    e2. If the task was result-bearing (produced a result or durable artifacts, not
       just a ping reply), ALSO drop a `library.submit` of `category: runs` for it
@@ -613,6 +667,15 @@ act before you report, create the empty file `«STAGING»/.done` (for example
 space checkout, inside your workers folder); put its literal absolute path in
 the prompt wherever «STAGING» appears. The executor writes the files the task
 asks for there, and you check and publish them in step 4e.
+
+**A task with a git grant** (step 4b3) also gets these lines, with the
+values filled in: "This task holds a git grant. Your code checkout is
+`«STAGING»/code/<name>`, on branch `<branch>`. In that checkout, and only
+there, you may run git `add` and `commit`, and push with
+`git -C «STAGING»/code/<name> push origin <branch>`. The git gate refuses any
+other push, any other branch, and any force or delete. Every other git rule
+stands: no git write in «REPO» or in any space. The checkout is never a result
+file. Report the full sha of the branch head you pushed in your result."
 
 **A task with `project:`** also gets these lines in the executor's prompt, with
 the values from step 4b2 filled in: "The project space `proj:<name>` is loaded

@@ -26,6 +26,13 @@ vendored per-repo). Install per node:
   This includes `git -C "$VAR"` (unexpanded variable), `cd repo && git push`
   (cwd not trustable), `$(...)`/backtick/`~`/glob in the path, and `--git-dir`
   to a non-allowlisted repo. Agents MUST emit `git -C /literal/abs/path <op>`.
+- **Grants** (`mesh-git-grants/<task id>` in the config dir, written by the
+  poller for a SWE Pod build or doc task, PROTOCOL §5): in the granted
+  checkout, `add` and `commit` are allowed, and `push` only as
+  `push [-u] [-n] [-q] origin <change/id>` (or `HEAD:<change/id>`) to the
+  granted remote. Force, delete, tags, any other ref and any `-c` override are
+  denied. A grant counts only while its checkout exists and before its
+  `expires` time.
 
 The interpreter is pinned to `/usr/bin/python3` (the shebang) so it does not pick
 up a project virtualenv from `PATH`.

@@ -555,6 +555,21 @@ and the space's librarian files them (memory-spaces §6.3).
 `mesh-post --project <value>` writes the field as the line after
 `timeout_min:` and refuses a value that does not match.
 
+**Git grant:** `git_grant: {repo: <name>, branch: change/<id>}` is optional,
+for a SWE Pod build or doc task only. It is the one exception to the rule
+that an executor writes no git. It needs `project:` naming a SWE Pod space;
+`<name>` must be a code repo of that space's `pod.yaml`, the branch must
+match `^change/[a-z0-9][a-z0-9-]*$`, and the space must hold an approved
+`changes/<id>/spec.md`. The claiming node must hold `swe.build` or `swe.doc`.
+The node clones the repo at that branch into the worker's own folder, and
+writes a grant that the git gate reads: add and commit in that checkout, and
+`push origin <branch>` to the granted remote, with no force, no delete and no
+other ref. The grant ends with the worker, or at its deadline. A check that
+fails leaves the task `blocked`, with an error that starts `GIT GRANT`. The
+executor reports the branch head it pushed. `mesh-post --git-grant
+<name>:change/<id>` writes the field after `project:`. It needs `--project`
+and `--type task.request`.
+
 **Cancels:** a `task.cancel` names the task it cancels in its front-matter,
 `cancels: <task id>`, and is posted to the node that claimed that task
 (normally its direct inbox). The claiming node acts on it at any load (§8):

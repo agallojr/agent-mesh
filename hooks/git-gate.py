@@ -31,6 +31,17 @@ Allowlist: mesh-git-allowlist.txt in the Claude Code config dir (resolved via
 CLAUDE_CODE_CONFIG_DIR / CLAUDE_CONFIG_DIR, else ~/.claude), one absolute repo
 path per line, blank lines and #-comments ignored. Paths are resolved to real
 paths; a target matches if it equals, or is nested under, an allowlisted path.
+
+Grants: a SWE Pod build or doc task run by a mesh executor works in a code
+checkout outside every allowlisted repo. The poller that dispatched it writes
+a grant, mesh-git-grants/<task id> in the same config dir, with lines
+path=<checkout>, branch=change/<id>, remote=<url> and expires=<epoch s>.
+While the grant is live (its path exists and it has not expired), add and
+commit are allowed in that checkout, and push only as
+`push [-u] [-n] [-q] origin <ref>` with <ref> the granted branch (or
+HEAD:<branch>), to an origin whose push URL is the granted remote. No force,
+delete, mirror, tags, other refspec or `-c` override. Everything else in a
+granted checkout is denied.
 """
 # The hyphenated filename is fixed: settings.snippet.json and the install docs
 # reference hooks/git-gate.py, and it is executed as a script, never imported.
@@ -47,6 +58,7 @@ import re
 import shlex
 import subprocess
 import sys
+import time
 from typing import NoReturn
 
 GATED = {"add", "commit", "push"}
@@ -84,6 +96,10 @@ _CONFIG_DIR = (
     or os.path.expanduser("~/.claude")
 )
 ALLOWLIST = os.path.join(_CONFIG_DIR, "mesh-git-allowlist.txt")
+GRANTS_DIR = os.path.join(_CONFIG_DIR, "mesh-git-grants")
+GRANT_BRANCH = re.compile(r"^change/[a-z0-9][a-z0-9-]*$")
+PUSH_FLAGS = {"-u", "--set-upstream", "-n", "--dry-run", "-q", "--quiet",
+              "-v", "--verbose", "--porcelain"}
 
 # git global options that take a value; we must skip the value when scanning
 # for the subcommand, and capture -C / --git-dir targets.
@@ -146,6 +162,94 @@ def under_allowlist(target: str, roots: list[str]) -> bool:
         if target.startswith(root + os.sep):
             return True
     return False
+
+
+def load_grants() -> list[dict[str, str]]:
+    """Live grants: each a dict with real path, branch, remote. A grant whose
+    path is gone, that has expired, or that is malformed is ignored."""
+    grants: list[dict[str, str]] = []
+    try:
+        names = sorted(os.listdir(GRANTS_DIR))
+    except OSError:
+        return []
+    now = time.time()
+    for name in names:
+        fields: dict[str, str] = {}
+        try:
+            with open(os.path.join(GRANTS_DIR, name), encoding="utf-8") as fh:
+                for line in fh:
+                    key, sep, value = line.strip().partition("=")
+                    if sep:
+                        fields[key] = value
+        except OSError:
+            continue
+        try:
+            expires = int(fields.get("expires", ""))
+        except ValueError:
+            continue
+        path = fields.get("path", "")
+        if (expires < now or not os.path.isabs(path)
+                or not os.path.isdir(path)
+                or not GRANT_BRANCH.match(fields.get("branch", ""))
+                or not fields.get("remote")):
+            continue
+        fields["path"] = os.path.realpath(path)
+        grants.append(fields)
+    return grants
+
+
+def grant_for(target: str, grants: list[dict[str, str]]) -> dict | None:
+    """The live grant whose checkout holds target, if any."""
+    target = os.path.realpath(target)
+    for grant in grants:
+        root = grant["path"]
+        if target == root or target.startswith(root + os.sep):
+            return grant
+    return None
+
+
+def _norm_remote(url: str) -> str:
+    """A remote URL without credentials, trailing slash or .git."""
+    url = re.sub(r"^(https?://)[^/@]*@", r"\1", url.strip())
+    url = url.rstrip("/")
+    return url[:-4] if url.endswith(".git") else url
+
+
+def check_grant_op(subcommand: str, sub_args: list[str], tokens: list[str],
+                   target_dir: str, grant: dict[str, str]) -> None:
+    """Deny (and exit) a gated op in a granted checkout unless the grant
+    allows it; return when it does."""
+    branch = grant["branch"]
+    head = tokens[:len(tokens) - len(sub_args)]
+    if any(t in ("-c", "--config-env") or t.startswith("--config-env=")
+           for t in head):
+        deny(f"git {subcommand} denied in a granted checkout: no -c or "
+             f"--config-env override is allowed.")
+    if subcommand == "add":
+        check_add_blobs(sub_args, target_dir)
+        return
+    if subcommand == "commit":
+        return
+    flags = [a for a in sub_args if a.startswith("-")]
+    args = [a for a in sub_args if not a.startswith("-")]
+    bad = [f for f in flags if f not in PUSH_FLAGS]
+    refs = {branch, "HEAD:" + branch, "HEAD:refs/heads/" + branch,
+            branch + ":" + branch, "refs/heads/" + branch,
+            "refs/heads/" + branch + ":refs/heads/" + branch}
+    if bad or len(args) != 2 or args[0] != "origin" or args[1] not in refs:
+        deny(f"git push denied in a granted checkout: only "
+             f"`git -C <checkout> push origin {branch}` is allowed (with -u, "
+             f"-n or -q at most); never force, delete, tags or another ref.")
+    try:
+        url = subprocess.run(
+            ["git", "-C", target_dir, "remote", "get-url", "--push",
+             "origin"], capture_output=True, text=True, timeout=10,
+            check=False).stdout
+    except (OSError, subprocess.SubprocessError):
+        url = ""
+    if _norm_remote(url) != _norm_remote(grant["remote"]):
+        deny(f"git push denied: origin's push URL is not the granted remote "
+             f"{_norm_remote(grant['remote'])}.")
 
 
 def split_subcommands(command: str) -> list[str]:
@@ -375,7 +479,8 @@ def _parse_git_target(tokens: list[str], cwd: str) -> tuple[
 
 
 def analyze_git(tokens: list[str], fragment: str, cwd: str,
-                roots: list[str], cwd_trusted: bool) -> None:
+                roots: list[str], cwd_trusted: bool,
+                grants: list[dict[str, str]]) -> None:
     """Inspect one tokenized git invocation. Deny (and exit) if it is a gated
     op whose target repo is not provably on the allowlist. Otherwise RETURN so
     remaining invocations in a compound command are still inspected — never
@@ -427,8 +532,9 @@ def analyze_git(tokens: list[str], fragment: str, cwd: str,
     if not cleanly_gated:
         return  # pull/fetch/status/log/etc were never gated
 
-    # Gated op: require the target to be provably on the allowlist.
-    if not roots:
+    # Gated op: require the target to be provably on the allowlist, or in a
+    # live grant's checkout.
+    if not roots and not grants:
         deny(
             f"git {subcommand} is gated: no mesh-git allowlist configured "
             f"({ALLOWLIST})"
@@ -446,6 +552,10 @@ def analyze_git(tokens: list[str], fragment: str, cwd: str,
             f"literal absolute path: `git -C /abs/path/to/repo {subcommand} "
             f"...`."
         )
+    grant = grant_for(target_dir, grants)
+    if grant is not None:
+        check_grant_op(subcommand, sub_args, tokens, target_dir, grant)
+        return
     if under_allowlist(target_dir, roots):
         # Allowlist passed. For `add`, run the additional blob-rejection layer
         # before deferring; commit/push are unaffected.
@@ -489,9 +599,10 @@ def main() -> None:
     cwd_trusted = not re.search(r"(^|[\s;|&(])(cd|pushd|popd)(\s|$)", command)
 
     roots = load_allowlist()
+    grants = load_grants()
     for fragment in split_subcommands(command):
         for tokens in git_invocations(fragment):
-            analyze_git(tokens, fragment, cwd, roots, cwd_trusted)
+            analyze_git(tokens, fragment, cwd, roots, cwd_trusted, grants)
     # No gated git invocation found → defer to normal flow.
     allow_flow()
 

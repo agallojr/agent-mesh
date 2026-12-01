@@ -16,6 +16,7 @@
 #                [--priority low|normal|high] [--timeout-min N] \
 #                [--credentials K1,K2] [--depends-on id1,id2] \
 #                [--project proj:<name>] [--cancels <task id>] \
+#                [--git-grant <repo>:change/<id>] \
 #                [--from <id>] [--repo <path>] [--dry-run]
 #
 #   <target>  role:<role>  -> tasks/roles/<role>/   (any holder claims it)
@@ -32,6 +33,12 @@
 #             read by the claiming node (PROTOCOL section 5). Allowed only
 #             with --type task.cancel; otherwise, or with an invalid value, it
 #             exits 1 and writes nothing.
+#   --git-grant a SWE Pod build or doc task's grant, <repo>:change/<id> with
+#             <repo> a code repo of the project's pod.yaml; written as
+#             git_grant: {repo: <repo>, branch: change/<id>} after project:,
+#             and the claiming node lets the executor push only that branch
+#             (PROTOCOL section 5). Needs --project and --type task.request;
+#             otherwise, or with an invalid value, it exits 1.
 #   --dry-run write files + stage, but do NOT commit or push (prints what it did)
 #
 # Identity: --from wins; else AGENT_ID from ~/.agent-identity.env; else op-main.
@@ -66,6 +73,27 @@ valid_project() {
   return 0
 }
 
+# True if $1 is <repo>:change/<id>, <repo> of [A-Za-z0-9._-] and <id>
+# matching ^[a-z0-9][a-z0-9-]*$. Explicit character lists, as above.
+valid_grant() {
+  local repo="${1%%:*}" branch="${1#*:}" id
+  [ -n "$repo" ] && [ "$repo" != "$1" ] || return 1
+  case "$repo" in
+    *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-]*)
+      return 1 ;;
+  esac
+  case "$branch" in change/*) ;; *) return 1 ;; esac
+  id="${branch#change/}"
+  case "$id" in
+    [abcdefghijklmnopqrstuvwxyz0123456789]*) ;;
+    *) return 1 ;;
+  esac
+  case "$id" in
+    *[!abcdefghijklmnopqrstuvwxyz0123456789-]*) return 1 ;;
+  esac
+  return 0
+}
+
 # True if $1 matches ^[0-9]{8}T[0-9]{4}-[0-9]{4}$, a message id. Explicit
 # digit lists, as above.
 valid_task_id() {
@@ -79,6 +107,7 @@ valid_task_id() {
 
 TYPE=""; TITLE=""; BODY_FILE=""; PRIORITY="normal"; TIMEOUT_MIN="120"
 CREDS=""; DEPENDS=""; FROM=""; REPO=""; DRYRUN=0; PROJECT=""; CANCELS=""
+GRANT=""
 TARGETS=""   # newline-separated
 
 while [ $# -gt 0 ]; do
@@ -95,6 +124,8 @@ while [ $# -gt 0 ]; do
                    PROJECT="$2"; shift 2 ;;
     --cancels)     valid_task_id "${2-}" || die "invalid --cancels value: ${2-}"
                    CANCELS="$2"; shift 2 ;;
+    --git-grant)   valid_grant "${2-}" || die "invalid --git-grant value: ${2-}"
+                   GRANT="$2"; shift 2 ;;
     --from)        FROM="$2"; shift 2 ;;
     --repo)        REPO="$2"; shift 2 ;;
     --dry-run)     DRYRUN=1; shift ;;
@@ -109,6 +140,8 @@ done
 [ -n "$TARGETS" ]   || die "at least one --to required"
 [ -z "$CANCELS" ] || [ "$TYPE" = task.cancel ] || \
   die "--cancels is allowed only with --type task.cancel"
+[ -z "$GRANT" ] || { [ "$TYPE" = task.request ] && [ -n "$PROJECT" ]; } || \
+  die "--git-grant needs --type task.request and --project"
 
 # --- identity + repo ---
 IDENT="$HOME/.agent-identity.env"
@@ -233,6 +266,9 @@ while IFS= read -r TARGET; do
     echo "timeout_min: $TIMEOUT_MIN"
     if [ -n "$PROJECT" ]; then
       echo "project: $PROJECT"
+    fi
+    if [ -n "$GRANT" ]; then
+      echo "git_grant: {repo: ${GRANT%%:*}, branch: ${GRANT#*:}}"
     fi
     if [ -n "$CANCELS" ]; then
       echo "cancels: $CANCELS"

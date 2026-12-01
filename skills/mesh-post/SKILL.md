@@ -89,6 +89,13 @@ The script does (every mechanical, error-prone part — do NOT do these by hand)
   writes no message. The space must be mounted on the bus (`spaces.yaml`);
   posting does not check that, and a claiming node that cannot find it blocks
   the task.
+- **`--git-grant` lets a SWE Pod build or doc task push its branch.** A pod
+  lead gives it on a `swe.build` or `swe.doc` task:
+  `--git-grant <repo>:change/<id>`, with `<repo>` a code repo of the space's
+  `pod.yaml`. It needs `--project` and `--type task.request`. The claiming
+  node checks the grant against the space, clones the branch for the
+  executor and lets it push that branch only (PROTOCOL §5). An invalid value
+  exits 1 with `mesh-post: invalid --git-grant value: <value>`.
 - **`--cancels` names the task a `task.cancel` stops.** Post the cancel to
   the node that claimed the task (the `agent_id` in its `status/<id>.json`),
   in its direct inbox: `--to <agent_id> --type task.cancel --cancels <task id>`.
