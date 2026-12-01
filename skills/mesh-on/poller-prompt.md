@@ -409,6 +409,18 @@ commit rule"). The paths to name, step by step:
         fails (this node cannot read the space's repo, say), write status
         `blocked` with `error` naming the project and saying the space could
         not be cloned or pulled on this node. Sync, and move to the next task.
+      - **A SWE Pod space** (it has `«REPO»/<path>/pod.yaml`, and
+        `«REPO»/swe-pod/access.sh` exists): check that this node can read
+        the space and every code repo the task will need:
+
+        ```
+        sh «REPO»/swe-pod/access.sh --space «REPO»/<path>
+        ```
+
+        It only reads, and changes nothing. If it exits non-zero, write
+        status `blocked` with `error` set to
+        `NO ACCESS proj:<name>: <the MISSING items, fixes included>`, so the
+        lead can tell the operator. Sync, and move to the next task.
       - Keep the space's literal absolute path, `«REPO»/<path>`, for the
         executor's prompt (see "Dispatching an executor").
    c. Write status `running`, sync.

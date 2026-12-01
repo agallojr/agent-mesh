@@ -112,6 +112,23 @@ This follows the tip of the space's branch, as the scanner does on each
 cycle once the space is cloned, and keeps any local commit the space's
 librarian has made. If it fails, say so and stop.
 
+## 4b. Check a SWE Pod space's access
+
+When the space has a `pod.yaml` (a SWE Pod Project Space) and the bus holds
+swe-pod's `access.sh` at `<bus root>/swe-pod/access.sh`, check this node's
+access to the space and its code repos. Add `--write-space` when this
+node's `AGENT_ROLES` holds the role in the space's `librarian:` entry of
+`spaces.yaml`, and `--write-code` when it holds `swe.lead` or `swe.build`:
+
+```sh
+sh /abs/bus/swe-pod/access.sh --space /abs/bus/<path> [--write-space] [--write-code]
+```
+
+It only reads and dry-runs, so it changes nothing. Print its lines. On
+`NOT READY`, tell the user each `MISSING` line with its fix (swe-pod
+`PROCESS.md` §12, "Access"), then go on: the space still loads. Never pass
+`--apply` here; adding allowlist lines is the user's call.
+
 ## 5. Print the catalog
 
 Print the space's id, path, access and commit, then the header of its
