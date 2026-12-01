@@ -322,7 +322,13 @@ setup_node() {
 
   step "Claude Code config in ${CONFIG}"
   mkdir -p "$CONFIG/hooks" "$CONFIG/skills" "$CONFIG/agents"
-  link "$B/product/hooks/git-gate.py" "$CONFIG/hooks/git-gate.py"
+  # A regular file here is the node's own wrapper (one that runs the gate
+  # under a newer Python, say): keep it. Only a link, or nothing, is ours.
+  if [ -e "$CONFIG/hooks/git-gate.py" ] && [ ! -L "$CONFIG/hooks/git-gate.py" ]; then
+    say "kept this node's own hooks/git-gate.py (not a link)"
+  else
+    link "$B/product/hooks/git-gate.py" "$CONFIG/hooks/git-gate.py"
+  fi
   local allow="$CONFIG/mesh-git-allowlist.txt"
   [ -f "$allow" ] || cp "$B/product/hooks/mesh-git-allowlist.txt.template" "$allow"
   grep -qxF "$B" "$allow" || { printf '%s\n' "$B" >> "$allow"; say "allowlisted ${B}"; }
