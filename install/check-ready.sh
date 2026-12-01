@@ -629,7 +629,7 @@ def gate(paths):
         item = "gate %s push" % rel
         if not gates:
             say("MISSING", item, "no PreToolUse Bash hook in settings.json",
-                "install the git gate (INSTALL.md step 2), then " + STEP_GATE)
+                "rerun install/install.sh, then " + STEP_GATE)
             continue
         command = "git -C %s push origin HEAD:main" % shlex.quote(
             os.path.join(BUS, rel))
@@ -733,6 +733,15 @@ def lore_catalog():
             "register the product's hooks/lore-recall.py as a SessionStart "
             "hook")
         return
+    ldir = os.path.join(BUS, LORE)
+    if os.path.isdir(ldir) and not any(
+            n.endswith(".md") for n in os.listdir(ldir)):
+        recall = [c for c in starts if "lore-recall.py" in c]
+        if recall:
+            say("OK", "lore-catalog", "%s registered, %s has no records yet"
+                % (label(split_words(recall[0], hook_env()) or [recall[0]]),
+                   LORE))
+            return
     env = hook_env()
     for command in starts:
         code, out = run_hook(command, "{}", env)
@@ -760,7 +769,7 @@ def lore_trigger():
     if cmds is None:
         return
     step = ("register the product's hooks/lore-trigger.py for PreToolUse and "
-            "PostToolUseFailure, matcher Bash|WebFetch (INSTALL.md section 5)")
+            "PostToolUseFailure, matcher Bash|WebFetch: rerun install/install.sh")
     env = hook_env()
     for event in ("PreToolUse", "PostToolUseFailure"):
         found = [c for e, m, c in cmds if e == event
@@ -1123,8 +1132,8 @@ item_skills() {
         if [ -f "$CONFIG/skills/$_s/SKILL.md" ]; then
             ok "skill $_s skills/$_s/SKILL.md"
         else
-            missing "skill $_s skills/$_s/SKILL.md does not resolve: rerun the \
-skill link loop of INSTALL.md step 3"
+            missing "skill $_s skills/$_s/SKILL.md does not resolve: rerun \
+install/install.sh"
         fi
     done
     [ "$_scratch" = yes ] ||

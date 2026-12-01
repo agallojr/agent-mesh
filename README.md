@@ -30,37 +30,23 @@ it, exactly one claims each task.
 
 ## Installation
 
-You either stand up a new mesh or join one.
-
-**A new mesh.** Create empty, private repos for the bus, `agent-mesh-<mesh>`,
-and for its three spaces: `<owner>-core`, `<owner>-lore` and
-`agent-mesh-<mesh>-tmp`. Then clone this product and run its installer:
-
 ```sh
 git clone https://github.com/agallojr/agent-mesh
-cd agent-mesh
-PRODUCT_URL=https://github.com/agallojr/agent-mesh \
-BUS_URL=<your empty private bus url> \
-BUS_PATH="$HOME/agent-mesh-mymesh" \
-./install/install.sh
+agent-mesh/install/install.sh --bus https://github.com/<owner>/agent-mesh-<mesh>
 ```
 
-It scaffolds the bus, pins this product into it (`--product-tag <tag>` pins a
-tag), wires the git gate and skills, and prints the bus's first commit and
-push for you to run - it never pushes on its own. This machine is the mesh's
-first node. Details: [`install/README.md`](install/README.md).
+If the bus repo has commits, this machine joins that mesh. If it is empty or
+does not exist, the script starts a new mesh. It shows a plan and asks once,
+then creates any missing private repos with `gh` (the bus, `<owner>-core`,
+`<owner>-lore` and `agent-mesh-<mesh>-tmp`), seeds and pushes them, and makes
+this machine the first node. Either way it ends with a readiness check, and
+`/mesh-on` in Claude Code starts the node.
 
-**Joining a mesh.** Clone the bus and follow [`INSTALL.md`](INSTALL.md): init
-the product and spaces, install the git gate, link the skills, plant the
-identity and credentials files, check the node, and run `/mesh-on` - about
-10 min. The product arrives as the bus's submodule; you never clone it on its
-own.
-
-Check a node at any time - it only reads and dry-runs:
-
-```sh
-sh <bus>/product/install/check-ready.sh after --bus <bus>
-```
+Options you might want: `--roles build,swe.build` (defaults: `librarian,archiver`
+for a new mesh, `build` for a joining node), `--token <git token>` for https
+remotes, `--path <dir>` for the bus clone. `--help` lists the rest. Rerun the
+script at any time to repair or update a node. [`INSTALL.md`](INSTALL.md)
+says what the script changes and how to run a node.
 
 
 ## Usage

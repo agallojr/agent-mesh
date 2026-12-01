@@ -1,58 +1,77 @@
 #!/usr/bin/env bash
+# install.sh -- make this machine an agent-mesh node in one step.
 #
-# install.sh -- scaffold a fresh agent-mesh BUS from the product's bus-skeleton,
-# pin the product as a submodule at a chosen tag, and wire the git gate + skills
-# on this node.
+# Run it from any clone of the product (agent-mesh) with the bus URL. If the
+# bus has commits, this machine joins that mesh. If the bus is empty or does
+# not exist, it starts a new mesh: after one confirmation it creates any
+# missing repos (with gh, on GitHub), seeds the core, lore and scratch
+# spaces, scaffolds the bus and pushes it. Then, either way, it sets up the
+# node: submodules, git gate, hooks, skills, agents, guidance, identity, and
+# a readiness check. Rerun it at any time; every step is idempotent.
 #
-# Run this FROM a clone of the agent-mesh PRODUCT repo. Network-mutating git
-# steps (the bus's first commit/push) are PRINTED for the operator to run, never
-# executed unattended.
-#
+# Bash 3.2 or later, BSD or GNU tools.
+MESH_INSTALLER=2   # pinned-installer marker; join mode hands off to it
 set -euo pipefail
 
-# --- inputs (env vars, overridable by flags) --------------------------------
-PRODUCT_URL="${PRODUCT_URL:-}"
-PRODUCT_TAG="${PRODUCT_TAG:-}"
-BUS_URL="${BUS_URL:-}"
-BUS_PATH="${BUS_PATH:-}"
+ORIG_ARGS=("$@")
+BUS_URL=""; BUS_PATH=""; ROLES=""; TOKEN="${MESH_GIT_TOKEN:-}"
+NAME=""; CONTEXT=""; MESH=""; OWNER=""; PRODUCT_URL=""; PRODUCT_TAG=""
+CORE_URL=""; LORE_URL=""; TMP_URL=""
+SWE_POD_URL="https://github.com/agallojr/swe-pod"
+YES=no; PINNED=no; CHECK=yes; MODE=join
 
 usage() {
   cat <<'EOF'
-Usage: install.sh [options]   (run from a product-repo checkout)
+Usage: install.sh --bus <bus url> [options]
 
-Scaffolds a fresh agent-mesh bus, pins the product as a submodule, and wires
-the git gate + skills on this node.
+Joins this machine to the mesh whose bus is <bus url>, or starts a new mesh
+if that repo is empty or missing.
 
-Inputs (env var or flag; flag wins):
-  --product-url URL   PRODUCT_URL   git URL of the agent-mesh product repo.
-  --product-tag TAG   PRODUCT_TAG   product tag to pin (optional; if unset,
-                                    pins whatever HEAD the clone lands on).
-  --bus-url URL       BUS_URL       git URL of the bus remote.
-                                    Naming convention: agent-mesh-<mesh>.
-  --bus-path PATH     BUS_PATH      absolute path for the bus clone
-                                    (e.g. $HOME/agent-mesh-mymesh).
-  -h, --help                        show this help.
+  --bus URL           the bus repo, named agent-mesh-<mesh>       (required)
+  --roles LIST        roles this node holds, comma-separated. Default for a
+                      new mesh: librarian,archiver; joining: build. An
+                      existing ~/.agent-identity.env keeps its roles.
+  --token TOKEN       git token for https remotes, stored with git's
+                      credential helper (or set MESH_GIT_TOKEN)
+  --path DIR          where to clone the bus     (default ~/agent-mesh-<mesh>)
+  --name NAME         node display name          (default: short hostname)
+  --context CLASS     environment class: macos-laptop, linux-server,
+                      wsl-laptop, frontier-login, ...  (default: detected)
+  --yes               do not ask before creating or pushing repos
 
-Example:
-  PRODUCT_URL=git@github.com:you/agent-mesh.git \
-  BUS_URL=git@github.com:you/agent-mesh-mymesh.git \
-  BUS_PATH="$HOME/agent-mesh-mymesh" \
-  ./install/install.sh --product-tag v0.1.0
-
-Network-mutating steps (bus first commit + push) are printed for you to run,
-not executed by this script.
+New mesh only:
+  --mesh NAME         mesh name        (default: the bus repo name less agent-mesh-)
+  --owner NAME        names <owner>-core and <owner>-lore (default: bus URL owner)
+  --core-url URL      core space repo  (default: <owner>-core beside the bus)
+  --lore-url URL      lore space repo  (default: <owner>-lore beside the bus)
+  --tmp-url URL       scratch repo     (default: agent-mesh-<mesh>-tmp)
+  --product-url URL   product to pin   (default: this clone's origin)
+  --product-tag TAG   pin a product tag instead of main
+  --swe-pod-url URL   SWE Pod to mount (default: github.com/agallojr/swe-pod)
 EOF
 }
 
-# --- flag parsing -----------------------------------------------------------
 while [ $# -gt 0 ]; do
   case "$1" in
+    --bus) BUS_URL="$2"; shift 2 ;;
+    --path) BUS_PATH="$2"; shift 2 ;;
+    --roles) ROLES="$2"; shift 2 ;;
+    --token) TOKEN="$2"; shift 2 ;;
+    --name) NAME="$2"; shift 2 ;;
+    --context) CONTEXT="$2"; shift 2 ;;
+    --mesh) MESH="$2"; shift 2 ;;
+    --owner) OWNER="$2"; shift 2 ;;
+    --core-url) CORE_URL="$2"; shift 2 ;;
+    --lore-url) LORE_URL="$2"; shift 2 ;;
+    --tmp-url) TMP_URL="$2"; shift 2 ;;
     --product-url) PRODUCT_URL="$2"; shift 2 ;;
     --product-tag) PRODUCT_TAG="$2"; shift 2 ;;
-    --bus-url)     BUS_URL="$2";     shift 2 ;;
-    --bus-path)    BUS_PATH="$2";    shift 2 ;;
-    -h|--help)     usage; exit 0 ;;
-    *) echo "error: unknown argument: $1" >&2; usage; exit 2 ;;
+    --swe-pod-url) SWE_POD_URL="$2"; shift 2 ;;
+    --yes|-y) YES=yes; shift ;;
+    --pinned) PINNED=yes; shift ;;       # internal: set on the hand-off
+    --no-check) CHECK=no; shift ;;       # internal: skip the final check
+    -h|--help) usage; exit 0 ;;
+    *) echo "error: unknown argument: $1" >&2; usage >&2; exit 2 ;;
   esac
 done
 
@@ -60,213 +79,314 @@ say()  { printf '==> %s\n' "$*"; }
 step() { printf '\n### %s\n' "$*"; }
 die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
 
-# --- 1. sanity: resolve product root from this script's location ------------
-step "Step 1: verify we are in a product checkout"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PRODUCT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-say "script dir : ${SCRIPT_DIR}"
-say "product root: ${PRODUCT_ROOT}"
+PRODUCT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+HELPER="${PRODUCT_ROOT}/install/node-config.py"
+PY=/usr/bin/python3
+CONFIG="${CLAUDE_CODE_CONFIG_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}"
+export GIT_TERMINAL_PROMPT=0
 
-[ -f "${PRODUCT_ROOT}/spec/PROTOCOL.md" ] \
-  || die "spec/PROTOCOL.md not found under ${PRODUCT_ROOT}; run from a product checkout."
-[ -d "${PRODUCT_ROOT}/bus-skeleton" ] \
-  || die "bus-skeleton/ not found under ${PRODUCT_ROOT}; run from a product checkout."
-say "product checkout confirmed."
+[ -n "$BUS_URL" ] || { usage >&2; die "--bus is required"; }
+[ -f "${PRODUCT_ROOT}/spec/PROTOCOL.md" ] && [ -d "${PRODUCT_ROOT}/bus-skeleton" ] \
+  || die "run this from a clone of the agent-mesh product"
 
-# required inputs
-[ -n "${PRODUCT_URL}" ] || die "PRODUCT_URL is required (see --help)."
-[ -n "${BUS_URL}" ]     || die "BUS_URL is required (see --help)."
-[ -n "${BUS_PATH}" ]    || die "BUS_PATH is required (see --help)."
-case "${BUS_PATH}" in
-  /*) : ;;
-  *)  die "BUS_PATH must be an absolute path; got '${BUS_PATH}'." ;;
-esac
+# --- names derived from the bus URL -----------------------------------------
+url_base()  { local u="${1%/}"; printf '%s' "${u%.git}"; }
+url_repo()  { local b; b=$(url_base "$1"); printf '%s' "${b##*/}"; }
+url_owner() { local p; p=$(url_base "$1"); p="${p%/*}"; p="${p##*/}"
+              printf '%s' "${p##*:}"; }
+url_host()  { local u="$1"; u="${u#*://}"; u="${u#*@}"; u="${u%%/*}"
+              printf '%s' "${u%%:*}"; }
+# sibling <url> <repo>: the URL of another repo beside <url>, same style
+sibling()   { local b ext=""; b=$(url_base "$1")
+              case "$1" in *.git|*.git/) ext=.git ;; esac
+              printf '%s/%s%s' "${b%/*}" "$2" "$ext"; }
 
-say "PRODUCT_URL = ${PRODUCT_URL}"
-say "PRODUCT_TAG = ${PRODUCT_TAG}"
-say "BUS_URL     = ${BUS_URL}"
-say "BUS_PATH    = ${BUS_PATH}"
-
-# --- 2. scaffold the bus from the skeleton ----------------------------------
-step "Step 2: scaffold the bus at ${BUS_PATH}"
-if [ -d "${BUS_PATH}" ]; then
-  say "bus path already exists; leaving its contents in place."
-else
-  say "creating ${BUS_PATH}"
-  mkdir -p "${BUS_PATH}"
-  say "git init"
-  git -C "${BUS_PATH}" init -q
-  say "copying bus-skeleton contents (incl. .gitkeep/.gitignore/.gitattributes)"
-  # copy the skeleton's contents, including dotfiles, into the bus root.
-  cp -R "${PRODUCT_ROOT}/bus-skeleton/." "${BUS_PATH}/"
+BUS_REPO=$(url_repo "$BUS_URL")
+[ -n "$MESH" ] || MESH="${BUS_REPO#agent-mesh-}"
+[ -n "$OWNER" ] || OWNER=$(url_owner "$BUS_URL")
+[ -n "$BUS_PATH" ] || BUS_PATH="$HOME/agent-mesh-${MESH}"
+case "$BUS_PATH" in /*) ;; *) BUS_PATH="$(pwd -P)/${BUS_PATH}" ;; esac
+[ -n "$NAME" ] || NAME=$(hostname -s 2>/dev/null || hostname)
+if [ -z "$CONTEXT" ]; then
+  case "$(uname -s)" in
+    Darwin) CONTEXT=macos-laptop ;;
+    Linux) if grep -qi microsoft /proc/version 2>/dev/null; then
+             CONTEXT=wsl-laptop; else CONTEXT=linux-server; fi ;;
+    *) CONTEXT=unknown ;;
+  esac
 fi
 
-# set / update the origin remote (idempotent)
-if git -C "${BUS_PATH}" remote get-url origin >/dev/null 2>&1; then
-  say "origin already set; updating to ${BUS_URL}"
-  git -C "${BUS_PATH}" remote set-url origin "${BUS_URL}"
-else
-  say "setting origin remote -> ${BUS_URL}"
-  git -C "${BUS_PATH}" remote add origin "${BUS_URL}"
+# --- prerequisites ------------------------------------------------------------
+step "Prerequisites"
+command -v git >/dev/null || die "install git"
+git lfs version >/dev/null 2>&1 || die "install Git LFS (git-lfs)"
+git lfs install --skip-repo >/dev/null
+[ -x "$PY" ] || die "$PY not found: install Python 3"
+command -v claude >/dev/null || say "note: Claude Code (claude) is not on PATH"
+say "git $(git --version | awk '{print $3}'), $(git lfs version | awk '{print $1}')"
+
+if [ -n "$TOKEN" ]; then
+  host=$(url_host "$BUS_URL")
+  case "$BUS_URL" in
+    https://*)
+      git config --global --get credential.helper >/dev/null \
+        || git config --global credential.helper store
+      printf 'protocol=https\nhost=%s\nusername=x-access-token\npassword=%s\n\n' \
+        "$host" "$TOKEN" | git credential approve
+      say "stored the token for https://${host} with git's credential helper" ;;
+    *) say "note: --token applies to https URLs; the bus uses another transport" ;;
+  esac
+  export GH_TOKEN="$TOKEN"
 fi
 
-# --- 3. add the product submodule and pin the tag ---------------------------
-step "Step 3: add product submodule and pin ${PRODUCT_TAG}"
-if [ -d "${BUS_PATH}/product/.git" ] || \
-   git -C "${BUS_PATH}" config --file .gitmodules --get submodule.product.path \
-     >/dev/null 2>&1; then
-  say "product submodule already present; skipping 'submodule add'."
+# remote_state <url>: missing, empty or ready
+remote_state() {
+  local out
+  if ! out=$(git ls-remote "$1" 2>/dev/null); then echo missing
+  elif [ -z "$out" ]; then echo empty
+  else echo ready; fi
+}
+
+confirm() {
+  [ "$YES" = yes ] && return 0
+  [ -t 0 ] || die "rerun with --yes to proceed without a terminal"
+  printf '%s [y/N] ' "$1"
+  local a; read -r a
+  case "$a" in y|Y|yes|YES) return 0 ;; *) die "stopped; nothing was pushed" ;; esac
+}
+
+can_create() {  # can_create <url>: gh can make this repo, or say why not
+  [ "$(url_host "$1")" = github.com ] && command -v gh >/dev/null && return 0
+  printf '  create the empty private repo %s yourself%s\n' "$1" \
+    "$([ "$(url_host "$1")" = github.com ] && echo ', or install gh')"
+  return 1
+}
+
+create_repo() {  # create_repo <url>
+  say "gh repo create $(url_owner "$1")/$(url_repo "$1") --private"
+  gh repo create "$(url_owner "$1")/$(url_repo "$1")" --private >/dev/null
+}
+
+seed_space() {  # seed_space <x> <url>
+  local x="$1" url="$2" d
+  d=$(mktemp -d)
+  git clone -q "$url" "$d/s"
+  git -C "$d/s" symbolic-ref HEAD refs/heads/main
+  cp -R "${PRODUCT_ROOT}/templates/spaces/${x}/." "$d/s/"
+  cp "${PRODUCT_ROOT}/bus-skeleton/.gitattributes" \
+     "${PRODUCT_ROOT}/bus-skeleton/.gitignore" "$d/s/"
+  { grep -rlE '<owner>|<mesh>' "$d/s" --exclude-dir=.git || true; } |
+  while read -r f; do
+    sed -e "s/<owner>/${OWNER}/g" -e "s/<mesh>/${MESH}/g" "$f" > "$f.new"
+    mv "$f.new" "$f"
+  done
+  git -C "$d/s" add -A
+  git -C "$d/s" commit -q -m "Seed ${x} space"
+  git -C "$d/s" push -q -u origin main
+  rm -rf "$d"
+  say "seeded ${x}: ${url}"
+}
+
+# --- a new mesh ---------------------------------------------------------------
+new_mesh() {
+  [ -n "$CORE_URL" ] || CORE_URL=$(sibling "$BUS_URL" "${OWNER}-core")
+  [ -n "$LORE_URL" ] || LORE_URL=$(sibling "$BUS_URL" "${OWNER}-lore")
+  [ -n "$TMP_URL" ]  || TMP_URL=$(sibling "$BUS_URL" "agent-mesh-${MESH}-tmp")
+  [ -n "$PRODUCT_URL" ] || PRODUCT_URL=$(git -C "$PRODUCT_ROOT" remote get-url origin)
+  MODE=new
+  local bus_state="$1" cs lst ts
+  cs=$(remote_state "$CORE_URL"); lst=$(remote_state "$LORE_URL")
+  ts=$(remote_state "$TMP_URL")
+
+  step "New mesh '${MESH}'"
+  printf '  %-8s %-7s %s\n' bus "$bus_state" "$BUS_URL" \
+    core "$cs" "$CORE_URL" lore "$lst" "$LORE_URL" scratch "$ts" "$TMP_URL"
+  printf '  missing repos are created private, empty ones are seeded and\n'
+  printf '  pushed, existing ones are mounted as they are. Product %s%s,\n' \
+    "$PRODUCT_URL" "${PRODUCT_TAG:+ at $PRODUCT_TAG}"
+  printf '  SWE Pod %s. Bus clone: %s\n' "$SWE_POD_URL" "$BUS_PATH"
+  local blocked=no
+  [ "$bus_state" = missing ] && { can_create "$BUS_URL" || blocked=yes; }
+  [ "$cs" = missing ] && { can_create "$CORE_URL" || blocked=yes; }
+  [ "$lst" = missing ] && { can_create "$LORE_URL" || blocked=yes; }
+  [ "$ts" = missing ] && { can_create "$TMP_URL" || blocked=yes; }
+  [ "$blocked" = no ] || die "missing repos; nothing was changed"
+  confirm "Create and push the mesh?"
+
+  [ "$bus_state" = missing ] && create_repo "$BUS_URL"
+  local x url st
+  for x in core lore tmp; do
+    case $x in core) url=$CORE_URL st=$cs ;; lore) url=$LORE_URL st=$lst ;;
+               tmp) url=$TMP_URL st=$ts ;; esac
+    [ "$st" = missing ] && { create_repo "$url"; st=empty; }
+    [ "$st" = empty ] && seed_space "$x" "$url"
+  done
+
+  step "Scaffold the bus at ${BUS_PATH}"
+  if [ -d "${BUS_PATH}/.git" ] \
+     && git -C "$BUS_PATH" rev-parse -q --verify HEAD >/dev/null; then
+    say "bus already scaffolded here; pushing it"
+  else
+    if [ -e "$BUS_PATH" ] && [ -n "$(ls -A "$BUS_PATH" 2>/dev/null)" ]; then
+      die "${BUS_PATH} exists and is not empty; pass --path"
+    fi
+    mkdir -p "$BUS_PATH"
+    git -C "$BUS_PATH" init -q
+    git -C "$BUS_PATH" symbolic-ref HEAD refs/heads/main
+    cp -R "${PRODUCT_ROOT}/bus-skeleton/." "${BUS_PATH}/"
+    git -C "$BUS_PATH" remote add origin "$BUS_URL"
+    git -C "$BUS_PATH" submodule add -q -b main "$PRODUCT_URL" product
+    if [ -n "$PRODUCT_TAG" ]; then
+      git -C "${BUS_PATH}/product" fetch -q --tags
+      git -C "${BUS_PATH}/product" checkout -q "$PRODUCT_TAG"
+    fi
+    git -C "$BUS_PATH" submodule add -q -b main "$SWE_POD_URL" swe-pod
+    git -C "$BUS_PATH" submodule add -q -b main "$CORE_URL" spaces/core
+    git -C "$BUS_PATH" submodule add -q -b main "$LORE_URL" spaces/lore
+    git -C "$BUS_PATH" submodule add -q -b main "$TMP_URL" spaces/tmp
+    local n
+    for n in product swe-pod spaces/core spaces/lore spaces/tmp; do
+      git -C "$BUS_PATH" config -f .gitmodules "submodule.${n}.ignore" all
+    done
+    "$PY" "$HELPER" spaces-yaml "${BUS_PATH}/spaces.yaml"
+    git -C "$BUS_PATH" add -A
+    git -C "$BUS_PATH" commit -q -m "Scaffold bus for mesh ${MESH}"
+  fi
+  git -C "$BUS_PATH" push -q -u origin main
+  say "pushed the bus: ${BUS_URL}"
+}
+
+# --- join a mesh --------------------------------------------------------------
+join_mesh() {
+  step "Join the mesh at ${BUS_URL}"
+  if [ -d "${BUS_PATH}/.git" ]; then
+    local have; have=$(git -C "$BUS_PATH" remote get-url origin 2>/dev/null || true)
+    [ "$(url_base "$have")" = "$(url_base "$BUS_URL")" ] \
+      || die "${BUS_PATH} is a clone of ${have:-nothing}, not the bus; pass --path"
+    git -C "$BUS_PATH" pull -q --ff-only
+    say "bus clone up to date: ${BUS_PATH}"
+  else
+    if [ -e "$BUS_PATH" ] && [ -n "$(ls -A "$BUS_PATH" 2>/dev/null)" ]; then
+      die "${BUS_PATH} exists and is not empty; pass --path"
+    fi
+    git clone -q -b main "$BUS_URL" "$BUS_PATH"
+    say "cloned the bus: ${BUS_PATH}"
+  fi
+  git -C "$BUS_PATH" submodule update -q --init --recursive -- product
+  # Hand off to the installer the bus pins, so every node installs the same
+  # way, unless that pin predates this one-step installer.
+  local pinned="${BUS_PATH}/product/install/install.sh"
+  if [ "$PINNED" = no ] && [ -f "$pinned" ] \
+     && [ "$(cd "${BUS_PATH}/product" && pwd -P)" != "$PRODUCT_ROOT" ] \
+     && grep -q '^MESH_INSTALLER=' "$pinned"; then
+    say "handing off to the bus's pinned installer"
+    exec bash "$pinned" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"} --path "$BUS_PATH" --pinned
+  fi
+}
+
+# --- set up this node -------------------------------------------------------
+link() {  # link <target> <link>
+  ln -sfn "$1" "$2"
+}
+
+setup_node() {
+  local B="$BUS_PATH" p x
+  step "Submodules"
+  { git -C "$B" config -f .gitmodules --get-regexp 'path$' || true; } |
+    awk '{print $2}' |
+    while read -r p; do
+      case "$p" in spaces/*) continue ;; esac
+      git -C "$B" submodule update -q --init --recursive -- "$p"
+      say "code ${p} at $(git -C "$B/$p" rev-parse --short HEAD)"
+    done
+  for x in core lore tmp; do
+    [ -e "$B/spaces/$x/.git" ] || git -C "$B" submodule update -q --init -- "spaces/$x"
+    git -C "$B/spaces/$x" checkout -q main
+    git -C "$B/spaces/$x" pull -q --ff-only
+    say "space ${x} on main at $(git -C "$B/spaces/$x" rev-parse --short HEAD)"
+  done
+  local pm='!f() { git pull "$@"'
+  pm="$pm && git submodule update --init --recursive -- product"
+  pm="$pm && git submodule update --remote --merge"
+  pm="$pm -- spaces/core spaces/lore spaces/tmp; }; f"
+  git -C "$B" config alias.pullmesh "$pm"
+
+  step "Claude Code config in ${CONFIG}"
+  mkdir -p "$CONFIG/hooks" "$CONFIG/skills" "$CONFIG/agents"
+  link "$B/product/hooks/git-gate.py" "$CONFIG/hooks/git-gate.py"
+  local allow="$CONFIG/mesh-git-allowlist.txt"
+  [ -f "$allow" ] || cp "$B/product/hooks/mesh-git-allowlist.txt.template" "$allow"
+  grep -qxF "$B" "$allow" || { printf '%s\n' "$B" >> "$allow"; say "allowlisted ${B}"; }
+  "$PY" "$HELPER" settings "$CONFIG/settings.json" \
+    "$CONFIG/hooks/git-gate.py" \
+    "$PY $B/product/hooks/lore-trigger.py" \
+    "$PY $B/product/hooks/lore-recall.py"
+  local d n
+  for d in "$B"/product/skills/*/ "$B"/skills/*/ "$B"/swe-pod/skills/*/; do
+    [ -f "${d}SKILL.md" ] || continue
+    link "${d%/}" "$CONFIG/skills/$(basename "$d")"
+  done
+  for d in "$B"/product/lenses/*/ "$B"/lenses/*/; do
+    [ -f "${d}agent.md" ] || continue
+    link "${d}agent.md" "$CONFIG/agents/lens-$(basename "$d").md"
+  done
+  for d in "$B"/swe-pod/agents/*.md; do
+    [ -f "$d" ] && link "$d" "$CONFIG/agents/$(basename "$d")"
+  done
+  say "linked skills and agents from the bus"
+  "$PY" "$HELPER" claude-md "$CONFIG/CLAUDE.md" \
+    "$B/product/guidance/best-practices.base.md" \
+    "$B/spaces/core/best-practices.user.md"
+
+  step "Node identity"
+  local id; id=$("$PY" -c 'import secrets; print(secrets.token_hex(3))')
+  local roles="$ROLES"
+  if [ -z "$roles" ] && [ ! -f "$HOME/.agent-identity.env" ]; then
+    if [ "$MODE" = new ]; then roles=librarian,archiver; else roles=build; fi
+  fi
+  "$PY" "$HELPER" identity "$HOME/.agent-identity.env" \
+    "$B/product/templates/agent-identity.env.template" \
+    "$B" "$roles" "$NAME" "$CONTEXT" "$id"
+  if [ ! -f "$HOME/.agent-credentials.env" ]; then
+    ( umask 077
+      printf '%s\n' '# ~/.agent-credentials.env (mode 600) -- NEVER commit' \
+        '# One NAME=value per credential a task may need. Names are published' \
+        '# at registration; values never leave this file.' \
+        > "$HOME/.agent-credentials.env" )
+    say "created ~/.agent-credentials.env (empty, mode 600)"
+  fi
+  local ign; ign=$(git config --global --get core.excludesFile || true)
+  [ -n "$ign" ] || ign="${XDG_CONFIG_HOME:-$HOME/.config}/git/ignore"
+  case "$ign" in "~/"*) ign="$HOME/${ign:2}" ;; esac
+  mkdir -p "$(dirname "$ign")"; touch "$ign"
+  for n in .agent-identity.env .agent-credentials.env; do
+    grep -qxF "$n" "$ign" || printf '%s\n' "$n" >> "$ign"
+  done
+}
+
+# --- main ---------------------------------------------------------------------
+if [ "$PINNED" = yes ]; then
+  [ -d "${BUS_PATH}/.git" ] || die "--pinned needs the bus clone at --path"
 else
-  say "git submodule add ${PRODUCT_URL} product"
-  git -C "${BUS_PATH}" submodule add "${PRODUCT_URL}" product
+  state=$(remote_state "$BUS_URL")
+  case "$state" in
+    ready) join_mesh ;;
+    *) new_mesh "$state" ;;
+  esac
 fi
+setup_node
 
-if [ -n "${PRODUCT_TAG}" ]; then
-  say "checking out pinned tag inside submodule: ${PRODUCT_TAG}"
-  git -C "${BUS_PATH}/product" fetch --tags --quiet || true
-  git -C "${BUS_PATH}/product" checkout "${PRODUCT_TAG}"
-else
-  say "no PRODUCT_TAG set; pinning whatever HEAD the submodule clone landed on"
-  say "  product HEAD: $(git -C "${BUS_PATH}/product" rev-parse --short HEAD)"
-fi
+if [ "$CHECK" = yes ]; then
+  step "Readiness check"
+  if sh "$BUS_PATH/product/install/check-ready.sh" after --bus "$BUS_PATH"; then
+    cat <<EOF
 
-say "staging .gitmodules and product pointer"
-git -C "${BUS_PATH}" add .gitmodules product
-
-# --- 4. bus entry point (fallback; skeleton normally ships it) ---------------
-# The layout-1 bus-skeleton already provides guidance/CLAUDE.md and BUS_LAYOUT,
-# so the copy in step 2 normally puts them in place. These if-missing blocks
-# are an idempotent fallback for an older skeleton or a bus path that
-# pre-existed without them. The installer writes no file under the old library
-# folder: the overlay lives in the core space, which the operator creates in
-# step 7.
-step "Step 4: ensure guidance/CLAUDE.md exists"
-BUS_CLAUDE="${BUS_PATH}/guidance/CLAUDE.md"
-if [ -f "${BUS_CLAUDE}" ]; then
-  say "guidance/CLAUDE.md present (from skeleton); leaving it untouched."
-else
-  say "guidance/CLAUDE.md missing; writing fallback bus entry point ${BUS_CLAUDE}"
-  mkdir -p "${BUS_PATH}/guidance"
-  cat > "${BUS_CLAUDE}" <<'EOF'
-# Mesh agent guidance -- bus entry point (composes product base + user overlay)
-
-@../product/guidance/best-practices.base.md
-@../spaces/core/best-practices.user.md
-@../product/guidance/agent-operating.md
-@../product/guidance/permissions.md
+This node is ready. Start it with: claude, then /mesh-on
+(on an unattended machine, inside tmux or screen). Bus clone: ${BUS_PATH}
+The product clone this ran from is no longer needed.
 EOF
+  else
+    printf '\nFix each MISSING line above, then rerun this installer.\n'
+    exit 1
+  fi
 fi
-
-# BUS_LAYOUT stamp (fallback; the skeleton ships it). Stamp the layout this
-# product version expects, read from spec/LAYOUT_VERSION.
-BUS_LAYOUT_FILE="${BUS_PATH}/BUS_LAYOUT"
-if [ -f "${BUS_LAYOUT_FILE}" ]; then
-  say "BUS_LAYOUT present (from skeleton); leaving it untouched."
-else
-  say "BUS_LAYOUT missing; stamping from product spec/LAYOUT_VERSION"
-  cp "${PRODUCT_ROOT}/spec/LAYOUT_VERSION" "${BUS_LAYOUT_FILE}"
-fi
-
-# --- 5. wire the git gate on THIS node --------------------------------------
-step "Step 5: wire the git gate on this node"
-HOOKS_DST="${HOME}/.claude/hooks"
-say "mkdir -p ${HOOKS_DST}"
-mkdir -p "${HOOKS_DST}"
-# Symlink the hook (not a copy) so it upgrades with the product pin. chmod +x
-# the target for safety -- a symlink to an executable target is executable.
-GATE_SRC="${BUS_PATH}/product/hooks/git-gate.py"
-say "ln -sfn ${GATE_SRC} -> ${HOOKS_DST}/git-gate.py"
-chmod +x "${GATE_SRC}"
-ln -sfn "${GATE_SRC}" "${HOOKS_DST}/git-gate.py"
-
-ALLOWLIST="${HOME}/.claude/mesh-git-allowlist.txt"
-if [ ! -f "${ALLOWLIST}" ]; then
-  say "creating ${ALLOWLIST} from product template"
-  cp "${BUS_PATH}/product/hooks/mesh-git-allowlist.txt.template" "${ALLOWLIST}"
-fi
-# append BUS_PATH once (exact-line match, ignore comments/blanks)
-if grep -qxF "${BUS_PATH}" "${ALLOWLIST}"; then
-  say "allowlist already contains ${BUS_PATH}; not duplicating."
-else
-  say "appending ${BUS_PATH} to ${ALLOWLIST}"
-  printf '%s\n' "${BUS_PATH}" >> "${ALLOWLIST}"
-fi
-
-say "REMINDER: register the PreToolUse git-gate hook in ~/.claude/settings.json."
-say "  Source snippet: ${BUS_PATH}/product/hooks/settings.snippet.json"
-say "  Replace REPLACE_WITH_HOME with: ${HOME}"
-say "  Remove any blanket git add/commit/push deny (keep sudo)."
-say "  Merging JSON is the operator's call -- this script does NOT edit settings.json."
-
-# --- 6. symlink skills (product first, then bus overlay) --------------------
-step "Step 6: symlink product skills, then bus overlay skills"
-SKILLS_DST="${HOME}/.claude/skills"
-mkdir -p "${SKILLS_DST}"
-for skill_dir in "${BUS_PATH}"/product/skills/*/; do
-  skill_name=$(basename "${skill_dir}")
-  say "ln -sfn ${skill_dir%/} ${SKILLS_DST}/${skill_name}"
-  ln -sfn "${skill_dir%/}" "${SKILLS_DST}/${skill_name}"
-done
-# Bus overlay skills win over same-named product skills: link them last so the
-# instance override overwrites the product link. Skip if the bus has none.
-for skill_dir in "${BUS_PATH}"/skills/*/; do
-  [ -d "${skill_dir}" ] || continue
-  skill_name=$(basename "${skill_dir}")
-  say "overlay: ln -sfn ${skill_dir%/} ${SKILLS_DST}/${skill_name}"
-  ln -sfn "${skill_dir%/}" "${SKILLS_DST}/${skill_name}"
-done
-
-# --- 6b. symlink lens agents (product first, then bus overlay) -------------
-step "Step 6b: symlink lens agents into ~/.claude/agents as lens-<name>.md"
-AGENTS_DST="${HOME}/.claude/agents"
-mkdir -p "${AGENTS_DST}"
-for lens_dir in "${BUS_PATH}"/product/lenses/*/ "${BUS_PATH}"/lenses/*/; do
-  [ -f "${lens_dir}agent.md" ] || continue
-  lens_name=$(basename "${lens_dir}")
-  say "ln -sfn ${lens_dir}agent.md ${AGENTS_DST}/lens-${lens_name}.md"
-  ln -sfn "${lens_dir}agent.md" "${AGENTS_DST}/lens-${lens_name}.md"
-done
-
-# --- 7. next steps (network-mutating -> operator runs these) ----------------
-step "Step 7: next steps (you run these -- network-mutating git is not automated)"
-cat <<EOF
-
-  1. Plant this node's identity + credentials from the product templates:
-       cp ${BUS_PATH}/product/templates/agent-identity.env.template \\
-          ${HOME}/.agent-identity.env    # chmod 644; set REPO_PATH=${BUS_PATH}
-       cp ${BUS_PATH}/product/templates/agent-credentials.env.template \\
-          ${HOME}/.agent-credentials.env # chmod 600; fill in secret values
-     REPO_PATH MUST be the literal path ${BUS_PATH} (no \$HOME / ~ expansion),
-     matching the allowlist line added in step 5.
-
-  2. Create the three spaces from the product templates, each as its own
-     private repo (core and lore are portable, scratch belongs to this mesh):
-       core     <owner>-core            from ${BUS_PATH}/product/templates/spaces/core
-       lore     <owner>-lore            from ${BUS_PATH}/product/templates/spaces/lore
-       scratch  agent-mesh-<mesh>-tmp   from ${BUS_PATH}/product/templates/spaces/tmp
-     For each: create the empty remote, copy the template's files to the repo
-     root, and the bus skeleton's ${BUS_PATH}/.gitattributes and .gitignore
-     with them (the LFS rules), fill in <owner> and <mesh> in space.yaml,
-     commit and push main.
-     Then mount them in the bus (NETWORK-MUTATING -- run these yourself):
-       git -C ${BUS_PATH} submodule add -b main <core url> spaces/core
-       git -C ${BUS_PATH} submodule add -b main <lore url> spaces/lore
-       git -C ${BUS_PATH} submodule add -b main <tmp url> spaces/tmp
-     Set "ignore = all" for each in ${BUS_PATH}/.gitmodules, check out main in
-     each space, and in ${BUS_PATH}/spaces.yaml replace "spaces: []" with the
-     block list of the three entries:
-       spaces:
-         - {id: core, path: spaces/core, access: rw, librarian: librarian}
-         - {id: lore, path: spaces/lore, access: rw, librarian: librarian}
-         - {id: tmp, path: spaces/tmp, access: rw, librarian: none}
-
-  3. Commit and push the fresh bus (NETWORK-MUTATING -- run these yourself):
-       git -C ${BUS_PATH} add -A
-       git -C ${BUS_PATH} commit -m "scaffold bus"
-       git -C ${BUS_PATH} push -u origin HEAD
-
-  4. Register the git-gate hook in ~/.claude/settings.json (see step 5), then
-     start the worker loop with:  /mesh-on
-
-EOF
-say "install.sh complete. Local scaffolding done; the push above is yours to run."

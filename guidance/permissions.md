@@ -63,7 +63,7 @@ convention.
 
 1. Clone the **bus** (`agent-mesh-<mesh>`); note its absolute path as `REPO_PATH`.
    Then realize the pinned code and clone the three spaces by path, as
-   `INSTALL.md` step 1 gives: `git -C "$REPO_PATH" submodule update --init
+   `install/install.sh` does: `git -C "$REPO_PATH" submodule update --init
    --recursive -- product` (and each other code submodule), then
    `git -C "$REPO_PATH" submodule update --init -- spaces/core spaces/lore
    spaces/tmp` and `checkout main` in each of the three spaces. Never a bare

@@ -753,8 +753,7 @@ node has changed over.
    git -C /abs/bus/spaces/tmp checkout main
    ```
 
-3. Rerun the skill link loop of `INSTALL.md` step 3, so `mesh-scratch`
-   resolves.
+3. Rerun `install/install.sh`, so `mesh-scratch` resolves.
 4. Run `check-ready.sh after` until it prints `READY <class>`:
 
    ```sh
@@ -805,8 +804,8 @@ A bus made before the naming rule may carry another name. Rename it to
    1. Move the folder to its new name in the same parent folder.
    2. Set `REPO_PATH` in the node's `~/.agent-identity.env` to the new folder's
       literal absolute path, and replace the old folder's line in the config's
-      `mesh-git-allowlist.txt` with the new path, as `INSTALL.md` steps 2b and
-      4 write them.
+      `mesh-git-allowlist.txt` with the new path, or rerun `install/install.sh
+      --path <new folder>`, which writes both.
    3. Re-point every link under the config's `hooks/`, `skills/` and `agents/`
       whose target is under the old folder to the same path under the new
       one, and update each hook command in its `settings.json` that names the

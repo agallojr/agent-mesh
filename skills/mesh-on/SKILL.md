@@ -123,7 +123,7 @@ everything that follows. (`git pull` in the next step keeps this file
 byte-identical across all nodes; a fresh clone may need `git -C /abs/repo
 submodule update --init --recursive -- product` first so `product/` — which the
 chain imports from — is present, and core cloned, which holds the overlay;
-`INSTALL.md` step 1.)
+`install/install.sh` does both.)
 
 ## Step 4 — sync and self-register
 
