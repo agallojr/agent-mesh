@@ -40,8 +40,8 @@ ledger. Everything below is detail.
   You address work to a *role*, not a machine, and whichever node holds that role
   claims and runs it. Nodes talk to each other directly; nothing routes through a
   center.
-- **SWE Pod roles.** The six roles `swe.spec`, `swe.plan`, `swe.lead`,
-  `swe.build`, `swe.test` and `swe.review` are per-task-output roles
+- **SWE Pod roles.** The seven roles `swe.spec`, `swe.plan`, `swe.lead`,
+  `swe.build`, `swe.test`, `swe.review` and `swe.doc` are per-task-output roles
   (PROTOCOL §2): each holder writes only its own
   `outbox/<agent-id>/<task-id>-result.md`, so any number of nodes may hold
   each one. Registering a node for one means adding it to `AGENT_ROLES` in

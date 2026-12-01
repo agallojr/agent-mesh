@@ -229,8 +229,9 @@ this file alone prints `NOT READY` here until you also:
   added to the `PreToolUse` list, and the same group as the whole
   `"PostToolUseFailure"` list.
 
-- link the SWE Pod's six role definitions, `swe-spec.md`, `swe-plan.md`,
-  `swe-lead.md`, `swe-build.md`, `swe-test.md` and `swe-review.md`, into
+- link the SWE Pod's seven role definitions, `swe-spec.md`, `swe-plan.md`,
+  `swe-lead.md`, `swe-build.md`, `swe-test.md`, `swe-review.md` and
+  `swe-doc.md`, into
   `~/.claude/agents/`, and its `swe-pod` skill folder into `~/.claude/skills/`,
   from a checkout of the SWE Pod.
 
