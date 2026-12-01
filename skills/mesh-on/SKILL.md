@@ -40,8 +40,11 @@ cat ~/.agent-identity.env
 Extract `AGENT_ID`, `AGENT_NAME`, `AGENT_CONTEXT`, `POLL_INTERVAL_SEC`,
 the optional `MESH_HEARTBEAT_SEC` (default 900), `AGENT_ROLES` (comma-separated; becomes the registration `roles` list and the set
 of `tasks/roles/<role>/` queues this node monitors), `REPO_PATH`, and the optional
-`MESH_PRODUCT_TRACK`, `MESH_POLLER_MODEL`, `MESH_EXECUTOR_MODEL` and
-`MESH_MAX_WORKERS`. A lone legacy
+`MESH_PRODUCT_TRACK`, `MESH_POLLER_MODEL`, `MESH_EXECUTOR_MODEL`,
+`MESH_MAX_WORKERS` and `MESH_PYTHON`. `MESH_PYTHON` is the interpreter
+`mesh-commit.sh` runs the git gate check under (set where `/usr/bin/python3`
+is older than 3.7, as on RHEL 8); the hooks in `~/.claude/settings.json` must
+run under the same one, which `install/install.sh` does. A lone legacy
 `AGENT_ROLE` is read as a one-role list. If `~/.agent-identity.env`
 is missing, STOP and tell the user to create it from
 `product/templates/agent-identity.env.template` in the bus. `REPO_PATH` must be a

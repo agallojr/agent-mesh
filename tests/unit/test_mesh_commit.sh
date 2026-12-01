@@ -395,4 +395,80 @@ check "a refused heartbeat returns 0" eq "$hrc" 0
 check "a refused heartbeat leaves the record unmodified" \
   eq "$(g -C "$BUS" diff --name-only -- agents/hb.yaml)" ""
 
+
+# --- MESH_PYTHON: the gate check's interpreter is the environment's, else the
+# identity file's first MESH_PYTHON= line, else /usr/bin/python3, else python3
+# on PATH. One that is set but not executable is refused, never passed over.
+SYSPY=/usr/bin/python3; [ -x "$SYSPY" ] || SYSPY=$(command -v python3)
+printf '#!/bin/sh\necho used >> "%s/py-used"\nexec "%s" "$@"\n' "$T" "$SYSPY" \
+  > "$T/py-rec"
+chmod +x "$T/py-rec"
+cp "$T/py-rec" "$T/py-ident"
+: > "$T/py-noexec"
+ID="$HOME/.agent-identity.env"
+unset MESH_PYTHON
+rm -f "$ID"
+check "no MESH_PYTHON and no identity file is the system python3" \
+  eq "$(mc_find_python)" "$SYSPY"
+printf 'AGENT_ID=hb\n#MESH_PYTHON=%s/py-noexec\n' "$T" > "$ID"
+check "a commented MESH_PYTHON line is not read" eq "$(mc_find_python)" "$SYSPY"
+check "MESH_PYTHON from the environment wins" \
+  eq "$(MESH_PYTHON="$T/py-rec" mc_find_python)" "$T/py-rec"
+printf 'AGENT_ID=hb\nMESH_PYTHON=%s/py-ident   # a comment \nMESH_PYTHON=%s\n' \
+  "$T" "$T/py-rec" > "$ID"
+check "the identity file's first MESH_PYTHON line, comment stripped" \
+  eq "$(mc_find_python)" "$T/py-ident"
+check "the environment beats the identity file" \
+  eq "$(MESH_PYTHON="$T/py-rec" mc_find_python)" "$T/py-rec"
+MESH_PYTHON="$T/py-noexec" mc_find_python >/dev/null; rc=$?
+check "a MESH_PYTHON that is not executable fails" eq "$rc" 1
+MESH_PYTHON="$T/no-such-python" mc_find_python >/dev/null; rc=$?
+check "a MESH_PYTHON that does not exist fails" eq "$rc" 1
+MESH_PYTHON="$T" mc_find_python >/dev/null; rc=$?
+check "a MESH_PYTHON that is a folder fails" eq "$rc" 1
+printf 'MESH_PYTHON=%s/py-noexec\n' "$T" > "$ID"
+mc_find_python >/dev/null; rc=$?
+check "a non-executable identity MESH_PYTHON fails, no fallback" eq "$rc" 1
+
+printf 'agent_id: mp1\n' > "$BUS/agents/mp1.yaml"
+head=$(g -C "$BUS" rev-parse HEAD)
+out=$(bash "$MC" "$BUS" "t" agents/mp1.yaml); rc=$?
+check "a non-executable identity MESH_PYTHON is REFUSED" \
+  eq "$rc:${out%% *}:$(g -C "$BUS" rev-parse HEAD)" "1:REFUSED:$head"
+rm -f "$ID"
+out=$(MESH_PYTHON="$T/no-such-python" bash "$MC" "$BUS" "t" agents/mp1.yaml); rc=$?
+check "a missing MESH_PYTHON in the environment is REFUSED" \
+  eq "$rc:${out%% *}:$(g -C "$BUS" rev-parse HEAD)" "1:REFUSED:$head"
+rm -f "$T/py-used"
+out=$(MESH_PYTHON="$T/py-rec" bash "$MC" "$BUS" "t" agents/mp1.yaml); rc=$?
+check "an executable MESH_PYTHON commits and pushes" \
+  eq "$rc:$(printf '%s\n' "$out" | tail -1)" "0:PUSHED"
+check "the gate check ran under MESH_PYTHON" test -s "$T/py-used"
+
+# A Python gate runs under MC_PY past its shebang (a linked product gate on a
+# node whose /usr/bin/python3 is too old); a sh wrapper gate runs as itself.
+mkdir -p "$CLAUDE_CONFIG_DIR/hooks"
+GATE_SRC="$UNIT_ROOT/hooks/git-gate.py"
+{ echo '#!/no/such/python3'; sed 1d "$GATE_SRC"; } \
+  > "$CLAUDE_CONFIG_DIR/hooks/git-gate.py"
+chmod +x "$CLAUDE_CONFIG_DIR/hooks/git-gate.py"
+printf 'agent_id: mp2\n' > "$BUS/agents/mp2.yaml"
+out=$(bash "$MC" "$BUS" "t" agents/mp2.yaml); rc=$?
+check "a Python gate with an unusable shebang runs under MC_PY" \
+  eq "$rc:$(printf '%s\n' "$out" | tail -1)" "0:PUSHED"
+printf '#!/bin/sh\necho wrap >> "%s/gate-used"\nexec "%s" "%s"\n' \
+  "$T" "$SYSPY" "$GATE_SRC" > "$CLAUDE_CONFIG_DIR/hooks/git-gate.py"
+printf 'agent_id: mp3\n' > "$BUS/agents/mp3.yaml"
+out=$(bash "$MC" "$BUS" "t" agents/mp3.yaml); rc=$?
+check "a sh wrapper gate commits and pushes" \
+  eq "$rc:$(printf '%s\n' "$out" | tail -1)" "0:PUSHED"
+check "the sh wrapper gate ran as itself" test -s "$T/gate-used"
+printf '#!/bin/sh\nexit 1\n' > "$CLAUDE_CONFIG_DIR/hooks/git-gate.py"
+printf 'agent_id: mp4\n' > "$BUS/agents/mp4.yaml"
+head=$(g -C "$BUS" rev-parse HEAD)
+out=$(bash "$MC" "$BUS" "t" agents/mp4.yaml); rc=$?
+check "a wrapper gate that fails is REFUSED" \
+  eq "$rc:${out%% *}:$(g -C "$BUS" rev-parse HEAD)" "1:REFUSED:$head"
+rm -rf "$CLAUDE_CONFIG_DIR/hooks" "$BUS/agents/mp4.yaml"
+
 unit_done

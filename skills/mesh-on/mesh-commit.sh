@@ -48,6 +48,11 @@
 #
 # Sourcing this file defines its functions without running it (unit tests).
 # Portable: bash 3.2+, POSIX sed/awk, git, python3 (stdlib) for the gate.
+# The interpreter is MESH_PYTHON (the environment, else the node's identity
+# file) when set, else /usr/bin/python3, else python3 on PATH. A MESH_PYTHON
+# that is not executable is REFUSED, never passed over. A Python gate runs
+# under that interpreter, as install.sh registers the hook; an executable
+# gate with another shebang (a node's sh wrapper) runs as itself.
 set -u
 
 MC_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -60,7 +65,7 @@ REPO="${REPO:-}"
 # The gate is asked about one compound command. Paths are quoted with
 # shlex.quote, as an agent would quote them; the gate splits on && first.
 MC_GATE_PY='
-import json, shlex, subprocess, sys
+import json, os, shlex, subprocess, sys
 gate, repo, verbs, paths = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 q = shlex.quote
 cmds = []
@@ -74,7 +79,14 @@ for v in verbs.split(","):
 payload = json.dumps({"tool_name": "Bash", "cwd": repo,
                       "tool_input": {"command": " && ".join(cmds)}})
 try:
-    r = subprocess.run([sys.executable, gate], input=payload,
+    with open(gate, "rb") as fh:
+        first = fh.readline(256)
+except OSError:
+    first = b""
+own = first.startswith(b"#!") and b"python" not in first
+argv = [gate] if own and os.access(gate, os.X_OK) else [sys.executable, gate]
+try:
+    r = subprocess.run(argv, input=payload,
                        capture_output=True, text=True, timeout=60)
 except Exception as exc:
     print("the git gate could not run: " + type(exc).__name__)
@@ -197,6 +209,20 @@ mc_find_gate() {
     [ -f "$c" ] && { printf '%s\n' "$c"; return 0; }
   done
   return 1
+}
+
+mc_find_python() {  # print the gate's interpreter; MESH_PYTHON wins if set
+  local p="${MESH_PYTHON:-}" ident="$HOME/.agent-identity.env"
+  if [ -z "$p" ] && [ -f "$ident" ]; then
+    p=$(sed -n 's/^[[:space:]]*MESH_PYTHON=//p' "$ident" | head -1 \
+      | sed -e 's/[[:space:]][[:space:]]*#.*$//' -e 's/[[:space:]]*$//')
+  fi
+  if [ -n "$p" ]; then
+    [ -x "$p" ] && [ ! -d "$p" ] || return 1
+    printf '%s\n' "$p"; return 0
+  fi
+  [ -x /usr/bin/python3 ] && { printf '%s\n' /usr/bin/python3; return 0; }
+  command -v python3
 }
 
 mc_gate() {  # mc_gate <verbs csv> [<path> ...]: return 0 if the gate allows
@@ -355,8 +381,7 @@ mc_push_pending() {  # one push attempt when HEAD has commits not on origin
     || return 0
   mc_in_progress && return 0
   MC_GATE=$(mc_find_gate) || return 0
-  if [ -x /usr/bin/python3 ]; then MC_PY=/usr/bin/python3
-  else MC_PY=$(command -v python3) || return 0; fi
+  MC_PY=$(mc_find_python) || return 0
   mc_gate push || return 0
   mc_outgoing_gitlink "$branch" && return 0  # never push a pin
   mc_git push -q origin HEAD >/dev/null 2>&1 </dev/null
@@ -436,8 +461,8 @@ mc_main() {
   [ $# -gt 0 ] || mc_refuse "no path given"
 
   MC_GATE=$(mc_find_gate) || mc_refuse "no git gate found to apply"
-  if [ -x /usr/bin/python3 ]; then MC_PY=/usr/bin/python3
-  else MC_PY=$(command -v python3) || mc_refuse "no python3 to run the git gate"; fi
+  MC_PY=$(mc_find_python) || \
+    mc_refuse "no usable python3 to run the git gate (MESH_PYTHON or python3)"
   mc_gate commit,push || mc_refuse "git gate: $MC_GATE_REASON"
 
   MC_SUBS=$(mc_submodule_paths)

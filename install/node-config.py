@@ -9,8 +9,9 @@ Subcommands, each idempotent and printing one line per change:
       make the file's @-import chain reach the two guidance files
   spaces-yaml <spaces.yaml>
       list core, lore and tmp in the bus's spaces.yaml
-  identity <file> <template> <repo> <roles> <name> <context> <new-id>
-      create the node identity file, or update REPO_PATH and roles in it
+  identity <file> <template> <repo> <roles> <name> <context> <new-id> [<py>]
+      create the node identity file, or update REPO_PATH and roles in it;
+      a non-empty <py> sets MESH_PYTHON, and an existing line is kept
 
 Runs under /usr/bin/python3, any Python 3.6 or later. Writes follow
 symlinks, so a settings.json linked into a shared config is edited in place.
@@ -178,14 +179,16 @@ def spaces_yaml(path: str) -> None:
 
 
 def set_key(lines: List[str], key: str, value: str) -> bool:
-    """Set KEY=value on the first KEY= line (dropping any inline comment)."""
-    pat = re.compile(r"^%s=" % re.escape(key))
-    for i, line in enumerate(lines):
-        if pat.match(line):
-            if line.rstrip("\n") == "%s=%s" % (key, value):
-                return False
-            lines[i] = "%s=%s\n" % (key, value)
-            return True
+    """Set KEY=value on the first KEY= line (dropping any inline comment),
+    else on the first commented-out #KEY= line, else on a new last line."""
+    for pat in (r"^%s=", r"^#%s="):
+        rx = re.compile(pat % re.escape(key))
+        for i, line in enumerate(lines):
+            if rx.match(line):
+                if line.rstrip("\n") == "%s=%s" % (key, value):
+                    return False
+                lines[i] = "%s=%s\n" % (key, value)
+                return True
     lines.append("%s=%s\n" % (key, value))
     return True
 
@@ -198,7 +201,7 @@ def get_key(lines: List[str], key: str) -> Optional[str]:
 
 
 def identity(path: str, template: str, repo: str, roles: str, name: str,
-             context: str, new_id: str) -> None:
+             context: str, new_id: str, python: str = "") -> None:
     if not os.path.isfile(path):
         with open(template) as fh:
             lines = fh.readlines()
@@ -206,6 +209,8 @@ def identity(path: str, template: str, repo: str, roles: str, name: str,
                            ("AGENT_CONTEXT", context),
                            ("AGENT_ROLES", roles), ("REPO_PATH", repo)):
             set_key(lines, key, value)
+        if python:
+            set_key(lines, "MESH_PYTHON", python)
         with open(path, "w") as fh:
             fh.writelines(lines)
         os.chmod(path, 0o644)
@@ -219,6 +224,9 @@ def identity(path: str, template: str, repo: str, roles: str, name: str,
         changed.append("REPO_PATH=" + repo)
     if roles and set_key(lines, "AGENT_ROLES", roles):
         changed.append("AGENT_ROLES=" + roles)
+    if python and get_key(lines, "MESH_PYTHON") != python \
+            and set_key(lines, "MESH_PYTHON", python):
+        changed.append("MESH_PYTHON=" + python)
     if changed:
         with open(path, "w") as fh:
             fh.writelines(lines)
@@ -234,6 +242,8 @@ def main(argv: List[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 2
     func, nargs = cmds[argv[1]]
+    if argv[1] == "identity" and len(argv) - 2 == nargs + 1:
+        nargs += 1  # the optional MESH_PYTHON
     if len(argv) - 2 != nargs:
         print("%s takes %d arguments" % (argv[1], nargs), file=sys.stderr)
         return 2

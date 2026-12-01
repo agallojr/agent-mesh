@@ -81,7 +81,14 @@ die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 PRODUCT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 HELPER="${PRODUCT_ROOT}/install/node-config.py"
-PY=/usr/bin/python3
+# MESH_PYTHON: the environment, else the identity file's first MESH_PYTHON=
+# line (as mesh-commit.sh reads it), so a rerun keeps the node's interpreter.
+if [ -z "${MESH_PYTHON:-}" ] && [ -f "$HOME/.agent-identity.env" ]; then
+  MESH_PYTHON=$(sed -n 's/^[[:space:]]*MESH_PYTHON=//p' "$HOME/.agent-identity.env" \
+    | head -1 | sed -e 's/[[:space:]][[:space:]]*#.*$//' -e 's/[[:space:]]*$//')
+fi
+if [ -n "${MESH_PYTHON:-}" ]; then export MESH_PYTHON; fi
+PY="${MESH_PYTHON:-/usr/bin/python3}"  # MESH_PYTHON overrides
 CONFIG="${CLAUDE_CODE_CONFIG_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}"
 export GIT_TERMINAL_PROMPT=0
 
@@ -332,8 +339,12 @@ setup_node() {
   local allow="$CONFIG/mesh-git-allowlist.txt"
   [ -f "$allow" ] || cp "$B/product/hooks/mesh-git-allowlist.txt.template" "$allow"
   grep -qxF "$B" "$allow" || { printf '%s\n' "$B" >> "$allow"; say "allowlisted ${B}"; }
+  # With MESH_PYTHON the linked gate is registered under it, past its
+  # shebang; a node's own gate file runs as itself.
+  local gate="$CONFIG/hooks/git-gate.py"
+  if [ -n "${MESH_PYTHON:-}" ] && [ -L "$gate" ]; then gate="$PY $gate"; fi
   "$PY" "$HELPER" settings "$CONFIG/settings.json" \
-    "$CONFIG/hooks/git-gate.py" \
+    "$gate" \
     "$PY $B/product/hooks/lore-trigger.py" \
     "$PY $B/product/hooks/lore-recall.py"
   local d n
@@ -361,7 +372,7 @@ setup_node() {
   fi
   "$PY" "$HELPER" identity "$HOME/.agent-identity.env" \
     "$B/product/templates/agent-identity.env.template" \
-    "$B" "$roles" "$NAME" "$CONTEXT" "$id"
+    "$B" "$roles" "$NAME" "$CONTEXT" "$id" "${MESH_PYTHON:-}"
   if [ ! -f "$HOME/.agent-credentials.env" ]; then
     ( umask 077
       printf '%s\n' '# ~/.agent-credentials.env (mode 600) -- NEVER commit' \

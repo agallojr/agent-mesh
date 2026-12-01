@@ -29,7 +29,7 @@
 set -u
 
 PROG=check-ready.sh
-PY=/usr/bin/python3
+PY="${MESH_PYTHON:-/usr/bin/python3}"  # MESH_PYTHON overrides
 CAP_S=30                                  # cap on each network probe, in s
 PROBE_REF=refs/heads/check-ready-probe    # write probes dry-run push to it
 POD_ROLES="spec plan lead build test review doc"

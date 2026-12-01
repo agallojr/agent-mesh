@@ -35,7 +35,11 @@ vendored per-repo). Install per node:
   `expires` time.
 
 The interpreter is pinned to `/usr/bin/python3` (the shebang) so it does not pick
-up a project virtualenv from `PATH`.
+up a project virtualenv from `PATH`. Where that is older than 3.7 (RHEL 8 ships
+3.6, and the gate then fails open), set `MESH_PYTHON` in `~/.agent-identity.env`
+to a literal path such as `/usr/bin/python3.12` and register every hook under
+it (`/usr/bin/python3.12 <path>/git-gate.py`); `install/install.sh` does both,
+and `mesh-commit.sh` runs its gate check under the same interpreter.
 
 ## Lore hooks
 

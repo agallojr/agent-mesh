@@ -1,5 +1,5 @@
 {
-  "_comment": "Merge these keys into the node's ~/.claude/settings.json. Remove any blanket git add/commit/push deny from permissions.deny (keep sudo). The git-gate hook becomes the sole authority on git add/commit/push. The broad allow list lets task execution run unattended without permission prompts. The lore hooks (SessionStart, the second PreToolUse entry, PostToolUseFailure) run in place from the bus; set REPLACE_WITH_REPO_PATH to the node's REPO_PATH.",
+  "_comment": "Merge these keys into the node's ~/.claude/settings.json. Remove any blanket git add/commit/push deny from permissions.deny (keep sudo). The git-gate hook becomes the sole authority on git add/commit/push. The broad allow list lets task execution run unattended without permission prompts. The lore hooks (SessionStart, the second PreToolUse entry, PostToolUseFailure) run in place from the bus; set REPLACE_WITH_REPO_PATH to the node's REPO_PATH. Where the node sets MESH_PYTHON (a /usr/bin/python3 older than 3.7, as on RHEL 8), prefix each command with that interpreter, e.g. /usr/bin/python3.12 REPLACE_WITH_HOME/.claude/hooks/git-gate.py.",
   "permissions": {
     "allow": [
       "Bash",
