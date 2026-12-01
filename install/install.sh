@@ -263,8 +263,17 @@ join_mesh() {
     local have; have=$(git -C "$BUS_PATH" remote get-url origin 2>/dev/null || true)
     [ "$(url_base "$have")" = "$(url_base "$BUS_URL")" ] \
       || die "${BUS_PATH} is a clone of ${have:-nothing}, not the bus; pass --path"
-    git -C "$BUS_PATH" pull -q --ff-only
-    say "bus clone up to date: ${BUS_PATH}"
+    # A live node's poller pulls and commits here too, so never pull over it:
+    # fetch, and fast-forward only when the work tree is clean. A dirty tree
+    # is the poller mid-write; it keeps the clone at origin/main itself.
+    git -C "$BUS_PATH" fetch -q origin
+    if [ -z "$(git -C "$BUS_PATH" status --porcelain --untracked-files=no)" ]; then
+      git -C "$BUS_PATH" merge -q --ff-only origin/main 2>/dev/null \
+        || say "bus clone not fast-forwarded; its poller syncs it"
+    else
+      say "bus clone has changes in progress; its poller syncs it"
+    fi
+    say "bus clone: ${BUS_PATH}"
   else
     if [ -e "$BUS_PATH" ] && [ -n "$(ls -A "$BUS_PATH" 2>/dev/null)" ]; then
       die "${BUS_PATH} exists and is not empty; pass --path"
