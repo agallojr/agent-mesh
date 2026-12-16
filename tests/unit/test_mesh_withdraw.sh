@@ -147,6 +147,31 @@ claim "$G" gone1 running
 wd "$G" --from op-main --now "$NOW"
 check "an owner with no node record is not polling: CANCEL SENT" eq "$rc:$out" "0:CANCEL SENT $G"
 
+# --- the task.cancel post fails: its local commit and file are taken back,
+# so nothing goes out later unseen, and --lost still names the task (R8). A
+# pre-push hook rejects every push.
+J=$(post "cancel not posted")
+claim "$J" dead1 running
+head=$(g -C "$BUS" rev-parse HEAD)
+printf '#!/bin/sh\nexit 1\n' > "$BUS/.git/hooks/pre-push"
+chmod +x "$BUS/.git/hooks/pre-push"
+wd "$J" --from op-main --now "$NOW"
+rm -f "$BUS/.git/hooks/pre-push"
+last=$(printf '%s\n' "$out" | tail -1)
+check "a failed cancel post: REFUSED, exit 1" \
+  eq "$rc:$last" "1:REFUSED the task.cancel for $J was not posted"
+ahead=$(g -C "$BUS" rev-list --count "origin/main..HEAD")
+check "a failed cancel post: no local commit is left" \
+  eq "$(g -C "$BUS" rev-parse HEAD):$ahead" "$head:0"
+check "a failed cancel post: nothing staged is left" \
+  eq "$(g -C "$BUS" diff --cached --name-only)" ""
+n=$(grep -rl "^cancels: $J" "$BUS/tasks" 2>/dev/null | wc -l | tr -d ' ')
+check "a failed cancel post: no task.cancel file naming it is left" eq "$n" 0
+lost=$(bash "$SKILLS/mesh-check/mesh-stale.sh" "$BUS" --lost \
+  --project proj:unit-pod --now "$NOW" 2>&1)
+check "a failed cancel post: --lost still names the task" \
+  eq "$(printf '%s\n' "$lost" | grep -c "^ORPHANED $J ")" 1
+
 # --- claimed, its node polling: HELD
 H=$(post "held")
 claim "$H" live1 running

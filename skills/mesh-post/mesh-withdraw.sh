@@ -34,6 +34,12 @@
 #     names it, or it has no agents/ record): posts a task.cancel with
 #     --cancels <id> to that node's inbox through mesh-post.sh
 #                                        CANCEL SENT <id>                   0
+#     that post failed: mesh-post.sh's local commit and cancel file are
+#     taken back, so nothing is left to push later and mesh-stale.sh --lost
+#     still names the task (if origin has the cancel after all, it is pulled
+#     in and the line is CANCEL SENT)
+#                                        REFUSED the task.cancel for <id>
+#                                        was not posted                     1
 #   status not terminal, its node polling
 #                                        HELD <id>: its node is polling     1
 #   status terminal (done, failed, cancelled)
@@ -149,12 +155,37 @@ if [ -f "$SF" ]; then
   body=$(mktemp "${TMPDIR:-/tmp}/mesh-withdraw.XXXXXX")
   printf 'Withdrawn by its sender: %s is cancelled, as its node has stopped polling.\n' \
     "$ID" > "$body"
-  if bash "$MP" --type task.cancel --cancels "$ID" --title "withdraw $ID" \
-       --body-file "$body" --to "$owner" --from "$FROM" --repo "$REPO" >/dev/null; then
+  before=$(git -C "$REPO" rev-parse -q --verify HEAD 2>/dev/null || true)
+  if pout=$(bash "$MP" --type task.cancel --cancels "$ID" --title "withdraw $ID" \
+       --body-file "$body" --to "$owner" --from "$FROM" --repo "$REPO"); then
     rm -f "$body"
     echo "CANCEL SENT $ID"; exit 0
   fi
   rm -f "$body"
+  # The post failed: take mesh-post.sh's local commit and file back, as the
+  # status path below does, so a cancel that never reached origin is not
+  # pushed later unseen and mesh-stale.sh --lost still names the task.
+  cid=$(printf '%s\n' "$pout" | sed -n 's/^  .*  id=\([^ ]*\)  .*/\1/p' | head -1)
+  cf=$(printf '%s\n' "$pout" | sed -n 's/^  .*  id=[^ ]*  //p' | head -1)
+  crel=${cf#"$REPO"/}
+  if [ -n "$cid" ] && [ -n "$crel" ] && [ "$crel" != "$cf" ]; then
+    if [ "$(git -C "$REPO" log -1 --format=%s 2>/dev/null)" = \
+         "post task.cancel to $owner ids $cid" ] && \
+       [ "$(git -C "$REPO" rev-parse HEAD)" != "$before" ]; then
+      git -C "$REPO" reset -q --soft HEAD~1
+    fi
+    git -C "$REPO" reset -q -- "$crel" 2>/dev/null
+    rm -f "$cf"
+    git -C "$REPO" fetch -q origin 2>/dev/null
+    if git -C "$REPO" cat-file -e "@{u}:$crel" 2>/dev/null; then
+      # the push reached origin after all: bring it in
+      mc_lift_gitlinks
+      git -C "$REPO" pull --rebase --quiet >/dev/null 2>&1 || \
+        git -C "$REPO" rebase --abort >/dev/null 2>&1 || true
+      mc_restore_gitlinks
+      echo "CANCEL SENT $ID"; exit 0
+    fi
+  fi
   echo "REFUSED the task.cancel for $ID was not posted"; exit 1
 fi
 

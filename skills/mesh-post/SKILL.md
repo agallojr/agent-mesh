@@ -132,8 +132,10 @@ The script does (every mechanical, error-prone part — do NOT do these by hand)
   writes its status straight to `cancelled`, as you, and pushes that file
   alone (`WITHDRAWN <id>`); if a node claimed it first it says
   `TAKEN <id>` and leaves it to that node; if the node holding it has
-  stopped polling it posts a `task.cancel` to that node (`CANCEL SENT <id>`);
-  a task whose node is polling, or that has ended, is left as it is
+  stopped polling it posts a `task.cancel` to that node (`CANCEL SENT <id>`),
+  and if that post fails it takes back the local commit and cancel file
+  (`REFUSED the task.cancel for <id> was not posted`), so `mesh-stale.sh
+  --lost` still names the task; a task whose node is polling, or that has ended, is left as it is
   (`HELD <id>: its node is polling`, `ENDED <id> <state>`). It refuses a
   task another sender posted (`NOT YOURS <id>`) and names one it cannot find
   (`UNKNOWN <id>`). Resend a withdrawn task only on `WITHDRAWN` or
