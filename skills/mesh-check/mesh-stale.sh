@@ -37,8 +37,10 @@
 #   ORPHANED <task id> <to>: <state>, its node not polling
 #     status accepted or running, and its agent_id a node the default mode
 #     names, or one with no agents/ record
-# and nothing for any other task. --bound is a whole number of s, at least 1;
-# 2700 when not given. Exit 0.
+# and nothing for any other task, nor for one a task.cancel from its sender
+# (the same from:) already names in its cancels:, so a task withdrawn by
+# mesh-withdraw.sh's CANCEL SENT is never reported, withdrawn or resent twice.
+# --bound is a whole number of s, at least 1; 2700 when not given. Exit 0.
 #
 # Exit status: 0 (but --live, above), or 2 for a usage error.
 # Portable: bash 3.2+, POSIX sed and awk; no GNU or BSD date flags.
@@ -214,9 +216,27 @@ lost_tasks() {  # "<task id>\t<file>" for each candidate, sorted on the id
     printf '%s\t%s\n' "$id" "$f"
   done | LC_ALL=C sort
 }
+collect_cancels() {  # "<cancels> <from>" for each task.cancel on the bus
+  local f c
+  for f in "$REPO"/tasks/*/*.md "$REPO"/tasks/roles/*/*.md \
+           "$REPO"/tasks/classes/*/*.md; do
+    [ -f "$f" ] || continue
+    [ "$(fmv type "$f")" = task.cancel ] || continue
+    c=$(fmv cancels "$f")
+    [ -n "$c" ] || continue
+    printf '%s %s\n' "$c" "$(fmv from "$f")"
+  done
+}
+CANCELS=$(collect_cancels)
+withdrawn() {  # withdrawn <task id> <its from>: 0 if a cancel from its sender names it
+  [ -n "$2" ] || return 1
+  printf '%s\n' "$CANCELS" \
+    | awk -v t="$1" -v s="$2" '$1 == t && $2 == s { f = 1 } END { exit !f }'
+}
 TAB=$(printf '\t')
 lost_tasks | while IFS=$TAB read -r id f; do
   [ -n "$id" ] || continue
+  withdrawn "$id" "$(fmv from "$f")" && continue
   to=$(fmv to "$f")
   sf="$REPO/status/$id.json"
   if [ ! -f "$sf" ]; then

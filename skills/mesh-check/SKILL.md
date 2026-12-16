@@ -84,7 +84,9 @@ The same script has two modes a SWE Pod lead uses (swe-pod `PROCESS.md`
   in task id order, `UNCLAIMED <task id> <to>: posted <age> s ago, bound
   <bound> s` when no node has claimed it within the bound (2700 s by
   default), or `ORPHANED <task id> <to>: <state>, its node not polling` when
-  its claiming node has stopped; nothing for any other task.
+  its claiming node has stopped; nothing for any other task, nor for one a
+  `task.cancel` from its sender already names (a withdraw's `CANCEL SENT`),
+  so the lead never withdraws or resends a task twice.
 
 ## Step 3 — pick the window (what "new" means)
 

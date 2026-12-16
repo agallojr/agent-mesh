@@ -220,6 +220,46 @@ check "a task exactly at the bound is not UNCLAIMED" \
 out=$(bash "$MS" "$R" --lost --project proj:nothing-here --now "$NOW"); rc=$?
 check "--lost for a project with no task: nothing, exit 0" eq "$rc:$out" "0:"
 
+# A task its sender has already withdrawn by a task.cancel (mesh-withdraw.sh,
+# CANCEL SENT) is skipped, so the lead never withdraws or resends it twice;
+# a cancel from anyone else, or a task.request naming it, does not count.
+sent() {  # sent <dir under tasks/> <id> <type> <from> <cancels>: a message
+  mkdir -p "$R/tasks/$1"
+  {
+    echo "---"
+    echo "id: $2"
+    echo "from: $4"
+    case "$1" in
+      classes/*) echo "to: class:${1#classes/}" ;;
+      *) echo "to: $1" ;;
+    esac
+    echo "type: $3"
+    echo "created: 2026-10-29T14:00:00Z"
+    echo "project: $P"
+    [ "$5" = - ] || echo "cancels: $5"
+    echo "---"
+    echo "body"
+  } > "$R/tasks/$1/$2-m.md"
+}
+sent classes/linux-server 20261029T1306-0001 task.request op-main -  # withdrawn
+lstatus 20261029T1306-0001 dead1 running
+sent dead1 20261029T1430-0001 task.cancel op-main 20261029T1306-0001
+sent classes/linux-server 20261029T1307-0001 task.request op-main -  # not its sender
+lstatus 20261029T1307-0001 dead1 accepted
+sent dead1 20261029T1431-0001 task.cancel op-phone 20261029T1307-0001
+sent classes/linux-server 20261029T1308-0001 task.request op-main -  # not a cancel
+lstatus 20261029T1308-0001 dead1 running
+sent dead1 20261029T1432-0001 task.request op-main 20261029T1308-0001
+out=$(bash "$MS" "$R" --lost --project $P --now "$NOW"); rc=$?
+expected="ORPHANED 20261029T1300-0001 role:swe.test: running, its node not polling
+ORPHANED 20261029T1301-0001 class:linux-server: accepted, its node not polling
+ORPHANED 20261029T1305-0001 class:linux-server: running, its node not polling
+ORPHANED 20261029T1307-0001 class:linux-server: accepted, its node not polling
+ORPHANED 20261029T1308-0001 class:linux-server: running, its node not polling
+UNCLAIMED 20261029T1417-0001 class:linux-server: posted 2800 s ago, bound 2700 s"
+check "--lost skips a task a task.cancel from its sender names, only that one (R8)" \
+  eq "$rc:$out" "0:$expected"
+
 # Usage errors.
 for bad in "--live" "--lost" "--lost --project" "--lost --project unit-pod" \
            "--lost --project proj:Bad" "--lost --project $P --bound 0" \
