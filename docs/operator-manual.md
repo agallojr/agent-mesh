@@ -78,6 +78,7 @@ reference; this is the map:
 | `/mesh-post` | SEND | Post one task or query — to a role queue (any holder claims) or a node's direct inbox. Writes one message file, pushes, done. |
 | `/mesh-check` | READ | Pull the bus and summarize what's new since your last check: replies to you, results, status changes, new tasks, registrations, lore. Read-only. |
 | `/mesh-ref` | FILE | Ingest URLs into the library as `refs` records in core, with summaries — papers/decks/images retrieved into LFS, web pages as pointers. |
+| `/mesh-refq` | FILE | On a librarian running Chrome: file each paper bookmarked into `*Read/*Ref-Queue` as a `refs` record through `mesh-ref`, then delete its bookmark. On demand only (`spec/librarian-bookmark-ingress.md`). |
 | `/mesh-scratch` | SCRATCH | Start, save or end a spike in the mesh's scratch space (`spaces/tmp`); ending one records its outcome (section 10). |
 | `/mesh-on` | JOIN | Turn THIS machine into a node: spawn the background poller that claims and runs work. Node-side, not an operator action. |
 | `/mesh-off` | LEAVE | Stop this machine's poller. |
