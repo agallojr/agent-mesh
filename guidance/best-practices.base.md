@@ -135,7 +135,9 @@ them. When in doubt on one of *these*, ask. For anything else, act.
   `library.submit` for the poller to drain on some later cycle. The batch queue +
   poller path is for unattended nodes. If this node holds the `librarian` role, the
   subagent writes into `spaces/core/<category>/` or `spaces/lore/lore/` directly, filing
-  through `space-librarian` (no self-submission);
+  through `space-librarian` (no self-submission), and the ask is a full librarian
+  pass: it also drains the queue and ends with the archive sweep
+  (agent-operating.md, librarian);
   otherwise it posts the submission into `tasks/roles/librarian/` immediately.
 - **A configured mesh node obeys mesh conventions continuously.** If this machine
   is set up as a mesh node (it has `~/.agent-identity.env` and the mesh skills), the

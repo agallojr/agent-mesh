@@ -79,6 +79,7 @@ reference; this is the map:
 | `/mesh-check` | READ | Pull the bus and summarize what's new since your last check: replies to you, results, status changes, new tasks, registrations, lore. Read-only. |
 | `/mesh-ref` | FILE | Ingest URLs into the library as `refs` records in core, with summaries — papers/decks/images retrieved into LFS, web pages as pointers. |
 | `/mesh-refq` | FILE | On a librarian running Chrome: file each paper bookmarked into `*Read/*Ref-Queue` as a `refs` record through `mesh-ref`, then delete its bookmark. On demand only (`spec/librarian-bookmark-ingress.md`). |
+| `/mesh-archive` | SWEEP | Run the archiver's retention sweep of the bus in one commit: finished tasks with their status and results, old replies, drained submissions, orphans. Runs by itself at the end of every librarian pass, so any filing ask (`/mesh-ref`, `/mesh-refq`, "file this") also sweeps; ask for it directly to sweep without filing. |
 | `/mesh-scratch` | SCRATCH | Start, save or end a spike in the mesh's scratch space (`spaces/tmp`); ending one records its outcome (section 10). |
 | `/mesh-on` | JOIN | Turn THIS machine into a node: spawn the background poller that claims and runs work. Node-side, not an operator action. |
 | `/mesh-off` | LEAVE | Stop this machine's poller. |

@@ -272,6 +272,14 @@ reason: on a machine whose git-gate allowlist lacks this bus, add the bus path
 to `~/.claude/mesh-git-allowlist.txt`). Never stage the bus whole: a stage-all
 there records each submodule's checkout as its pin.
 
+## Step 6.5 — finish the librarian pass (direct-write path)
+
+An operator's ask to file a ref is a librarian pass (agent-operating.md,
+librarian). After the last URL, drain `tasks/roles/librarian/` as the
+librarian duty says, then run the `mesh-archive` skill with `--drained`.
+When `mesh-refq` runs this skill for each queued paper, skip this step: it
+runs the pass once, after the last paper. The submit path skips it too.
+
 ## Step 7 — report
 
 One line per URL: the URL, whether it was retrieved-and-stored, pointer-only, or
