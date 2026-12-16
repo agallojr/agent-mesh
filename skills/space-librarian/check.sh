@@ -63,7 +63,8 @@ if [ -n "$BUS" ]; then
              >> "$W/paths" ;;
     esac
   done
-  ls "$BUS/tasks" 2>/dev/null | grep -vE '^(roles|\..*)$' >> "$W/agents"
+  # inbox names: every folder of tasks/ but the role and class queues
+  ls "$BUS/tasks" 2>/dev/null | grep -vE '^(roles|classes|\..*)$' >> "$W/agents"
   find "$BUS/tasks" "$BUS/status" "$BUS/_archive" -type f 2>/dev/null |
     sed 's#.*/##' | grep -oE '[0-9]{8}T[0-9]{4}-[0-9]{4}' >> "$W/tids"
 fi

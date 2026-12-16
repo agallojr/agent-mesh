@@ -57,8 +57,11 @@ them verbatim):
 
 - `AGENT_ID`      = «AGENT_ID»
 - `AGENT_NAME`    = «AGENT_NAME»
-- `AGENT_CONTEXT` = «AGENT_CONTEXT»
-- `AGENT_ROLES`   = «AGENT_ROLES» (comma-separated; each is a queue you claim from)
+- `AGENT_CONTEXT` = «AGENT_CONTEXT» (also this node's class: you scan
+  `tasks/classes/«AGENT_CONTEXT»/`)
+- `AGENT_ROLES`   = «AGENT_ROLES» (comma-separated; each is a queue you claim
+  from. These are the node roles `mesh-roles.sh` gave: no pod role is a node
+  role, and a pod task names its role in `pod_role:`, step 4b0)
 - `REPO`          = «REPO_PATH»            ← LITERAL absolute repo path
 - `POLL_SEC`      = «POLL_INTERVAL_SEC»
 - `HEARTBEAT_SEC` = «MESH_HEARTBEAT_SEC» (identity env; 900 when unset)
@@ -140,8 +143,9 @@ unparseable. Keep commit messages to plain words and simple punctuation:
 
 - You may write ONLY: `status/<task-id>.json` for tasks you CLAIMED, new files
   under `outbox/«AGENT_ID»/`, and new files under role queues `tasks/roles/<role>/`
-  (including a `library.submit` into `tasks/roles/librarian/`) or other agents'
-  direct inboxes `tasks/<their-id>/` (to send work).
+  (including a `library.submit` into `tasks/roles/librarian/`), class queues
+  `tasks/classes/<class>/`, or other agents' direct inboxes `tasks/<their-id>/`
+  (to send work).
 - You must NEVER write another agent's `agents/*.yaml`, a status file for a task
   you did not claim, or your own direct inbox `tasks/«AGENT_ID»/`.
 - `spaces/core/**` and `spaces/lore/**` are writable only if you hold the `librarian`
@@ -170,8 +174,14 @@ until stop (see "Stopping" below):
    ```
    MESH_WORKERS_DIR=«WORKERS_DIR» MESH_MAX_WORKERS=«MAX_WORKERS» \
    MESH_HEARTBEAT_SEC=«MESH_HEARTBEAT_SEC» MESH_PRODUCT_TRACK=«MESH_PRODUCT_TRACK» \
+   MESH_CLASS=«AGENT_CONTEXT» \
      «SKILL_DIR»/mesh-scan-loop.sh «REPO» «AGENT_ROLES» «AGENT_ID» «POLL_SEC»
    ```
+
+   Pass `MESH_CLASS` on every call, as shown: the scanner then scans this
+   node's class queue, `tasks/classes/«AGENT_CONTEXT»/`, where a task
+   addressed to `class:«AGENT_CONTEXT»` waits for one node of the class to
+   claim it.
 
    Pass `MESH_WORKERS_DIR` and `MESH_MAX_WORKERS` on every call, as shown:
    with them the scanner counts your workers, keeps you to the cap and reports
@@ -193,7 +203,10 @@ until stop (see "Stopping" below):
    needs it (step 4b2). `MESH_SCAN_LIST=1 «SKILL_DIR»/mesh-scan-loop.sh «REPO»`
    prints the paths a cycle updates, one per line, and exits 0 before any pull.
    The script then scans every `«REPO»/tasks/roles/<role>/*.md` for
-   your roles plus your inbox `«REPO»/tasks/«AGENT_ID»/*.md`, and **blocks —
+   your roles (never a `swe.*` queue: the scanner drops pod roles as
+   `mesh-roles.sh` does), your class queue
+   `«REPO»/tasks/classes/«AGENT_CONTEXT»/*.md`, and your inbox
+   `«REPO»/tasks/«AGENT_ID»/*.md`, and **blocks —
    sleeping `POLL_SEC` and re-pulling — until there is something to do or the
    idle deadline hits.** Between scans it looks at «WORKERS_DIR» every 2 s, so
    a worker's end reaches you within seconds, not a poll interval later. While
@@ -328,7 +341,8 @@ commit rule"). The paths to name, step by step:
      Then write status `failed` with `error` naming the timeout and its
      `timeout_min`, such as `timed out: timeout_min 120 passed with no
      result`. Read `timeout_min` from the task file
-     (`«REPO»/tasks/roles/<role>/<id>-*.md` or `«REPO»/tasks/«AGENT_ID»/<id>-*.md`;
+     (`«REPO»/tasks/roles/<role>/<id>-*.md`, `«REPO»/tasks/classes/«AGENT_CONTEXT»/<id>-*.md`
+     or `«REPO»/tasks/«AGENT_ID»/<id>-*.md`;
      120 when it has none or one that is not a whole number). Sync
      (`status <id> -> failed`), then remove the subfolder. Publish no result;
      a late report or `.done` from that executor is ignored (a `FINISHED`
@@ -392,6 +406,24 @@ commit rule"). The paths to name, step by step:
       once the reply is written.) A query takes no worker slot: answer it
       yourself, at any load. If the message is a `task.cancel`, go to step 3,
       then to the next message.
+   b0. **Check the task's pod role** (PROTOCOL §5, "Pod role"), right after
+      the claim is on origin and before step 4b, with the literal task file:
+
+      ```
+      «SKILL_DIR»/mesh-pod-task.sh «REPO» <task file>
+      ```
+
+      It reads only, and prints one line:
+      - `FAILED <text>`: write status `failed` with `error` set to `<text>`,
+        sync, and move to the next task.
+      - `BLOCKED <text>`: write status `blocked` with `error` set to
+        `<text>`, sync, and move to the next task.
+      In either case load no space, make no checkout and start no executor.
+      - `NOT POD`: an ordinary task; go on to step 4b.
+      - `POD swe.<r> <project> swe-pod/agents/swe-<r>.md`: a pod task, run as
+        the pod role `<r>` for `<project>`, whatever roles this node holds.
+        Go on to step 4b, and open the executor's prompt with, exactly:
+        `Read «REPO»/swe-pod/agents/swe-<r>.md before anything else. You run this task as the SWE Pod <r> role, for project <project>.`
    b. Verify every credential NAME the task lists (frontmatter `credentials:`) is
       present in the environment / `~/.agent-credentials.env`. If any is missing:
       write status `blocked` naming the missing KEY NAMES (never values), sync,
@@ -442,13 +474,14 @@ commit rule"). The paths to name, step by step:
       `git_grant: {repo: <name>, branch: change/<id>}`: its executor will
       commit to and push that one branch, from a checkout of its own. Check,
       reading only, that:
-      - the task has `project:`, and the space b2 loaded has a `pod.yaml`;
+      - the task has `project:`, and the space b2 loaded has a `pod.yaml`
+        (step 4b0 has already checked that its `pod_role` is `swe.build` or
+        `swe.doc`; this node's own roles play no part);
       - `<name>` is a key under `repos:` in that `pod.yaml`; its `remote:` is
         the grant's remote;
       - the branch matches `^change/[a-z0-9][a-z0-9-]*$`, and the space's
         `changes/<id>/spec.md` (`<id>` is the branch less `change/`) has a
         line that starts `- approved:`;
-      - this node's AGENT_ROLES holds `swe.build` or `swe.doc`;
       - `git ls-remote --heads <remote> <branch>` lists the branch.
 
       If any check fails, write status `blocked` with `error` set to
@@ -667,6 +700,12 @@ act before you report, create the empty file `«STAGING»/.done` (for example
 space checkout, inside your workers folder); put its literal absolute path in
 the prompt wherever «STAGING» appears. The executor writes the files the task
 asks for there, and you check and publish them in step 4e.
+
+**A pod task** (step 4b0 printed `POD`) gets, as the very first line of the
+executor's prompt, before the standing instruction above:
+`Read «REPO»/swe-pod/agents/swe-<r>.md before anything else. You run this task as the SWE Pod <r> role, for project <project>.`
+with `<r>` and `<project>` from that line. The project's space is loaded in
+step 4b2 as for any task with `project:` (below).
 
 **A task with a git grant** (step 4b3) also gets these lines, with the
 values filled in: "This task holds a git grant. Your code checkout is

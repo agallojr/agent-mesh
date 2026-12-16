@@ -2,7 +2,7 @@
 
 The Agent Mesh is a team of ***Claude Code agents*** spread across your own machines - a laptop, a Linux server, an HPC login node - that may or may not be able to reach each other directly. They coordinate through a private git repo, the ***bus***: tasks, claims, statuses and results are plain files, pushed and pulled with git. 
 
-Work is addressed to ***roles***, not machines. Each node registers the roles it holds - `build`, `librarian`, `swe.test` - and whichever node holds a role claims the task and runs it, so a job that needs a GPU box or a cluster login simply goes to a role only that machine holds. You, the human ***operator***, steer from any Claude session, at a workstation or on a phone.
+Work is addressed to ***roles*** or to ***environment classes***, not machines. Each node registers the roles it holds - `build`, `librarian` - and its class, such as `linux-server`, and whichever node holds a role, or one node of the class, claims the task and runs it, so a job that needs a GPU box or a cluster login simply goes to a role or a class only those machines have. A SWE Pod task names its pod role in the task itself, so any node of the class its project places that role on can run it. You, the human ***operator***, steer from any Claude session, at a workstation or on a phone.
 
 The mesh ***remembers***. Durable knowledge lands in memory spaces the bus mounts, each its own git repo: a library of notes, references and run records, a set of verified operational gotchas that reach an agent at the very command where they matter, and a scratch area for work in progress. A project can carry its own ***Project Space*** too - that is where the [SWE Pod](https://github.com/agallojr/swe-pod) keeps its specs, plans and tests for a given project effort.
 
@@ -22,7 +22,11 @@ may be assigned many roles and a role may be held by many nodes; when several ho
 it, exactly one claims each task.
 
 - **Node** - a machine running Claude Code with an identity file,
-  `~/.agent-identity.env`, whose `AGENT_ROLES` lists its roles.
+  `~/.agent-identity.env`, whose `AGENT_ROLES` lists its roles and whose
+  `AGENT_CONTEXT` is its environment class. A node holds only the
+  non-project roles: the three below, one node each, and the general worker
+  roles, such as `build`, `install` and `slurm.submit`, any number of nodes.
+  Pod roles come from the task (`pod_role:`), never from a node's setup.
 - **Librarian** - one node. Checks every record and files it; each space has
   one writer, its librarian.
 - **Archiver** - one node. Sweeps finished task traffic into `_archive/`.
@@ -42,7 +46,7 @@ then creates any missing private repos with `gh` (the bus, `<owner>-core`,
 this machine the first node. Either way it ends with a readiness check, and
 `/mesh-on` in Claude Code starts the node.
 
-Options you might want: `--roles build,swe.build` (defaults: `librarian,archiver`
+Options you might want: `--roles build,install` (defaults: `librarian,archiver`
 for a new mesh, `build` for a joining node), `--token <git token>` for https
 remotes, `--path <dir>` for the bus clone. `--help` lists the rest. Rerun the
 script at any time to repair or update a node. [`INSTALL.md`](INSTALL.md)
@@ -57,7 +61,7 @@ These (and other /mesh-*) skills can be invoked with natural language.
 
 "/mesh-off" leave the mesh. The node will write a bye-bye to the mesh.
 
-"/mesh-post" sends a task message to a named node role. 
+"/mesh-post" sends a task message to a named node role, an environment class or a node.
 
 "/mesh-ref" produces a summary document from a named doc or URL and files both with the mesh Librarian.
 

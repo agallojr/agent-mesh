@@ -35,9 +35,10 @@ protocol exists to avoid.
 ## 2. Topology
 
 Peer-to-peer, role-addressed. There is no hub. Every participant is a node that
-holds one or more **roles**; work is addressed to a role, not to a machine, and
-any node holding that role may claim and run it. Nodes may address each other
-directly — cross-node coordination does not pass through any central agent.
+holds one or more **roles**; work is addressed to a role, or to an environment
+class, not to a machine, and any node holding that role, or of that class, may
+claim and run it. Nodes may address each other directly — cross-node
+coordination does not pass through any central agent.
 
 A **role** is both a queue (`tasks/roles/<role>/`, which its holders monitor) and
 the unit of addressing. A node may hold many roles; a role may be held by many
@@ -62,6 +63,22 @@ Roles split by what they write:
   mailbox); two holders would double-submit. Same one-holder convention, different
   reason than shared-output.
 
+**Node roles.** A node takes from its own setup (`AGENT_ROLES`, §4.1) only the
+non-project roles: `librarian`, `archiver` and `email-monitor`, each held by
+one node only, and the general worker roles, such as `build`, `install` and
+`slurm.submit`, which any number of nodes may hold. Pod roles come from the
+task (`pod_role:`, §5), never from a node's setup: the seven SWE Pod roles,
+`swe.spec` to `swe.doc`, are not node roles. A node whose setup still lists
+one drops it, its start report saying so, and watches no queue for it.
+
+**An environment class as an address.** A task may be addressed to an
+environment class, `to: class:<class>`, in `tasks/classes/<class>/`. A node's
+class is the `context:` of its `agents/<id>.yaml` (§4.1, §4.3). Every node of
+that class scans the queue, and one of them claims each task by
+accept-as-claim (§6); a node of another class never sees it, and a task posted
+to a class with no live node stays in its queue. A SWE Pod lead addresses pod
+tasks this way, by the class its project's placement names for the role.
+
 An **operator** is a person's interface to the mesh (§5, and `operator-interface.md`).
 It is not a node: it holds no roles, runs no loop, and never writes `status/**`. It
 posts task requests and queries into role queues and reads results from the ledger.
@@ -85,6 +102,10 @@ BUS ROOT (agent-mesh-<mesh>) — coordination state, mesh configuration, mounts
 /tasks/roles/<role>/           role queue; writer: anyone. task.request/query are
                                claimed (§6); a library.submit to role:librarian
                                rides this same queue but is drained, not claimed (§7)
+/tasks/classes/<class>/        class queue; writer: anyone. A task.request there
+                               is claimed (§6) by one node whose context is
+                               <class> (§2); made on first post. Its messages
+                               are task messages for retention (§9)
 /tasks/<agent-id>/             direct inbox (replies, targeted sends); writer:
                                anyone except that agent
 /status/<task-id>.json         live task state; writer: the agent that claimed it
@@ -147,8 +168,9 @@ PRODUCT SUBMODULE (agent-mesh @ recorded pin) — nodes ride the recorded pin
 |---|---|
 | `agents/<X>.yaml` | X |
 | `tasks/roles/<role>/` | any agent (new files only) |
+| `tasks/classes/<class>/` | any agent (new files only) |
 | `tasks/<X>/` | any agent **except** X (new files only) |
-| `status/<task-id>.json` | the agent that first accepted (claimed) that task |
+| `status/<task-id>.json` | the agent that first accepted (claimed) that task, or the task's sender when it withdrew the task before any claim |
 | `outbox/<X>/` | X (new files only) |
 | `spaces/core/` (`notes/`, `refs/`, `runs/`, `workflows/`) | holder of the `librarian` role, filing each record through the `space-librarian` skill and pushing it in core's own repo, never through the bus |
 | `spaces/core/best-practices.user.md` | the operator, committing and pushing it in core by hand (NOT the librarian, §7) |
@@ -163,8 +185,11 @@ PRODUCT SUBMODULE (agent-mesh @ recorded pin) — nodes ride the recorded pin
 | `BUS_LAYOUT` | the operator, or the upgrading agent on a layout bump (§3.3) |
 
 Ownership of `status/<task-id>.json` is not pre-assigned: for a task on a role
-queue it is established by the **first node to write an `accepted` status and push**
-(the claim, §6). Once claimed, that node is its sole writer.
+or class queue it is established by the **first node to write an `accepted` status and push**
+(the claim, §6). Once claimed, that node is its sole writer. The sender of a
+task no node has claimed may withdraw it by being the first to write its
+status, straight to `cancelled`, and is then that status's sole writer
+(`skills/mesh-post/mesh-withdraw.sh`, §6).
 
 ### 3.2 .gitattributes
 
@@ -310,14 +335,21 @@ agent's queues; treat it as immutable once set. Generate once with
 
 `AGENT_NAME` may be changed at any time with no protocol consequence.
 
-`AGENT_CONTEXT` is a coarse environment class used to scope lore. Suggested
-values: `frontier-login`, `wsl-laptop`, `linux-server`, `macos-laptop`.
+`AGENT_CONTEXT` is a coarse environment class used to scope lore, and the
+node's class address (§2): its poller scans `tasks/classes/<AGENT_CONTEXT>/`.
+Suggested values: `frontier-login`, `wsl-laptop`, `linux-server`,
+`macos-laptop`; a class is written to match `^[a-z0-9][a-z0-9-]*$`.
 Agents sharing a context can trust each other's operational lore; agents in
 different contexts should treat it as advisory.
 
 `AGENT_ROLES` is a comma-separated list of the roles this node holds; it is the
 source of the `roles` list in registration (§4.3). Each role is a queue the node
-monitors (`tasks/roles/<role>/`) and the unit senders address. A lone legacy
+monitors (`tasks/roles/<role>/`) and the unit senders address. It names only
+non-project roles (§2): `librarian`, `archiver` and `email-monitor`, one node
+each, and the general worker roles, such as `build`, `install` and
+`slurm.submit`, any number of nodes. Pod roles come from the task
+(`pod_role:`, §5), never from a node's setup: `mesh-roles.sh` drops any
+`swe.*` entry, and the start report says so. A lone legacy
 `AGENT_ROLE` is read as a one-role list for back-compat. `REPO_PATH` MUST be a
 literal absolute path (no `$HOME`, `~`, or other expansion) and must appear
 verbatim in the node's `~/.claude/mesh-git-allowlist.txt`, or the git gate denies
@@ -372,6 +404,10 @@ session_started: 2026-07-18T14:30:00Z
 last_poll: 2026-07-18T14:30:00Z
 ```
 
+`roles` is the list in `AGENT_ROLES` with every pod role dropped (§2,
+`skills/mesh-on/mesh-roles.sh`). `context` is `AGENT_CONTEXT`, the node's
+class address (§2).
+
 `credentials_available` lists key names only, derived mechanically from the
 credentials file. Rewriting on every boot catches hostname or capability drift
 between sessions.
@@ -396,7 +432,10 @@ Three fields carry the node's liveness:
   the poller writes `last_poll`. A node whose `last_poll` is older than 3 of its
   heartbeat intervals (2700 s by default) has stopped polling, and any task it holds in `accepted` or
   `running` is stuck; `mesh-check` names both
-  (`skills/mesh-check/mesh-stale.sh`). A `heartbeat_sec` that is absent or not a
+  (`skills/mesh-check/mesh-stale.sh`). A node is **live** while its
+  `last_poll` is at most 3 of its heartbeat intervals old;
+  `mesh-stale.sh <REPO> --live <class>` counts the live nodes of a class, and
+  a SWE Pod lead dispatches to a class only when that count is at least 1. A `heartbeat_sec` that is absent or not a
   whole number is read as 900 s.
 - While its workers run, the poller goes on parking on the scanner, which
   writes the heartbeat (§8). (`skills/mesh-on/mesh-wait.sh`, the wait an
@@ -491,6 +530,7 @@ on a permission, while git elsewhere stays denied by default.
 ## 5. Task messages
 
 Path (role queue): `tasks/roles/<role>/<timestamp>-<seq>-<slug>.md`
+Path (class queue): `tasks/classes/<class>/<timestamp>-<seq>-<slug>.md`
 Path (direct): `tasks/<target-agent-id>/<timestamp>-<seq>-<slug>.md`
 Filename timestamp is UTC `YYYYMMDDTHHMM`. Messages are immutable once pushed.
 Most work is posted to a role queue; direct inboxes carry replies and
@@ -505,7 +545,7 @@ to: role:build
 type: task.request
 created: 2026-07-18T14:32:00Z
 priority: normal            # low | normal | high
-credentials: [GH_PAT_RESEARCH]   # to: may be role:<role> or a bare agent_id
+credentials: [GH_PAT_RESEARCH]   # to: role:<role>, class:<class> or a bare agent_id
 depends_on: []
 timeout_min: 120
 project: proj:fvm-vqls      # optional: a project memory space (below)
@@ -537,7 +577,11 @@ what tells a consumer whether an item is claimable work (`task.request`/`query`)
 or a drain-and-curate submission (`library.submit`).
 
 **Addressing:** `to` is normally `role:<role>` — the sender posts into that role's
-queue and any holder claims it (§6). `to` may instead be a bare `agent_id` for a
+queue and any holder claims it (§6). `to` may be `class:<class>`, with
+`<class>` matching `^[a-z0-9][a-z0-9-]*$`: the task goes to
+`tasks/classes/<class>/` and one node whose `context:` is `<class>` claims it
+(§2, §6); `mesh-post --to class:<class>` refuses any other class value, exit
+1, writing nothing. `to` may instead be a bare `agent_id` for a
 direct send (a reply, or work deliberately pinned to one node). Senders resolve
 roles and holders from `agents/*.yaml` (the `roles` list) and never hardcode a
 machine name. An operator posts to a role with the `mesh-post` command
@@ -555,12 +599,26 @@ and the space's librarian files them (memory-spaces §6.3).
 `mesh-post --project <value>` writes the field as the line after
 `timeout_min:` and refuses a value that does not match.
 
+**Pod role:** `pod_role: swe.<role>` is optional, for a SWE Pod task: one of
+`swe.spec`, `swe.plan`, `swe.lead`, `swe.build`, `swe.test`, `swe.review`,
+`swe.doc`. The claiming node runs the task as that pod role, for the project
+the task names, whether or not its own setup lists any pod role (§2): its
+executor reads `swe-pod/agents/swe-<role>.md` first. The node checks it right
+after its claim is on origin (`skills/mesh-on/mesh-pod-task.sh`, §8): a value
+not one of the seven ends the task `failed`, naming the value; a pod task
+with no `project:` ends `blocked`, saying a pod task needs a project; and so
+does one whose role definition is not on the node. `mesh-post --pod-role
+<value>` writes the field as the line after `project:` and before
+`git_grant:`; it needs `--project` and `--type task.request`, or it exits 1
+and writes nothing.
+
 **Git grant:** `git_grant: {repo: <name>, branch: change/<id>}` is optional,
 for a SWE Pod build or doc task only. It is the one exception to the rule
 that an executor writes no git. It needs `project:` naming a SWE Pod space;
 `<name>` must be a code repo of that space's `pod.yaml`, the branch must
 match `^change/[a-z0-9][a-z0-9-]*$`, and the space must hold an approved
-`changes/<id>/spec.md`. The claiming node must hold `swe.build` or `swe.doc`.
+`changes/<id>/spec.md`. The task's `pod_role` must be `swe.build` or
+`swe.doc`; the claiming node's own roles play no part.
 The node clones the repo at that branch into the worker's own folder, and
 writes a grant that the git gate reads: add and commit in that checkout, and
 `push origin <branch>` to the granted remote, with no force, no delete and no
@@ -672,10 +730,25 @@ accepted -> running -> done
                     -> cancelled (a task.cancel, §5)
          -> cancelled
 blocked  -> cancelled
+(none)   -> cancelled (withdrawn by its sender, below)
 ```
 
 A task's own node writes `cancelled` when it acts on a `task.cancel` naming
-the task (§5, §8): from `accepted`, `blocked` or `running`. A timeout is
+the task (§5, §8): from `accepted`, `blocked` or `running`.
+
+**The sender's withdraw.** The sender of a task no node has claimed may
+withdraw it by being the first to write its status, straight to `cancelled`,
+and is then that status's sole writer: `mesh-withdraw.sh <task id>`
+(`skills/mesh-post/`) writes `status/<id>.json` with the sender's id as
+`agent_id`, `accepted` and `updated` the time of the withdraw, and `progress`
+`withdrawn by its sender`, and pushes that file alone (`WITHDRAWN`). The
+write is a claim like any other: if a node's `accepted` reaches origin first,
+the sender's push loses, it yields, and the task runs once, on that node
+(`TAKEN`). A task held `accepted`, `running` or `blocked` by a node that is
+not polling (§4.3) is withdrawn by a `task.cancel` to that node's inbox
+(`CANCEL SENT`), which the node acts on if it comes back (§5). A task whose
+node polls is left to it (`HELD`), and one that has ended stays as it is
+(`ENDED`). A timeout is
 `failed`, with an `error` naming it.
 
 `log_tail` is capped at 20 lines and MUST be scrubbed of anything
@@ -1303,12 +1376,16 @@ loop (poller subagent):
   0. PARK on the scanner -- ONE SYNCHRONOUS call (zero tokens while it blocks;
      never a background call, which can be orphaned by end-of-turn):
        MESH_WORKERS_DIR=<WORKERS_DIR> MESH_MAX_WORKERS=<cap> \
-         skills/mesh-on/mesh-scan-loop.sh /abs/repo <AGENT_ROLES> <AGENT_ID> <POLL>
+       MESH_CLASS=<AGENT_CONTEXT> \
+         skills/mesh-on/mesh-scan-loop.sh /abs/repo <NODE_ROLES> <AGENT_ID> <POLL>
+     (NODE_ROLES: the AGENT_ROLES list as mesh-roles.sh gives it, every
+     pod role dropped, §2)
      the script loops internally -- pull --rebase, then the boot block's
      per-path submodule updates (a code submodule --init --recursive, with
      --remote only in developer mode; a cloned space --remote --merge; a
      product bump on the bus takes effect here), scan
-     tasks/roles/<role>/ for each role plus the inbox tasks/<AGENT_ID>/,
+     tasks/roles/<role>/ for each node role, the class queue
+     tasks/classes/<AGENT_CONTEXT>/, and the inbox tasks/<AGENT_ID>/,
      when last_poll is HEARTBEAT_SEC old, rewrite and push it in
      agents/<AGENT_ID>.yaml (the heartbeat), push any commit not on origin,
      and sleep POLL between scans, checking the workers folder every 2 s --
@@ -1331,7 +1408,11 @@ loop (poller subagent):
        exists and is not yours, YIELD (another holder claimed it) and move on; else
        retry the claim. The winning accepted write is both the claim and the
        liveness ACK. (A direct-inbox task has one consumer; the claim never contends.)
-  4. task.request: verify creds; status blocked if missing names, else
+  4. task.request: first mesh-pod-task.sh <REPO> <task file> (§5 "Pod role"):
+       FAILED <text> -> status failed, BLOCKED <text> -> status blocked, each
+       with error <text>; sync; no space loaded, no checkout, no executor.
+       POD swe.<r> <project> <file> -> the executor's prompt opens by naming
+       that role definition and project. Then verify creds; status blocked if missing names, else
        status -> running; sync; make <WORKERS_DIR>/<id>/ and write its deadline;
        dispatch the executor sub-subagent in the background with that folder
        as its staging folder; write its agent id to executor; go on to the

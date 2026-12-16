@@ -41,6 +41,12 @@
 # up to the free slots; STOP comes only once no worker is left. With
 # MESH_WORKERS_DIR unset or empty it behaves exactly as before worker mode.
 #
+# Queues (PROTOCOL 3.1): tasks/roles/<role>/ for each role of ROLES_CSV but a
+# swe.* pod role (dropped as mesh-roles.sh drops it: pod roles come from the
+# task, never from a node's setup); tasks/classes/$MESH_CLASS/ when MESH_CLASS
+# (the poller sets it to AGENT_CONTEXT) is set, with the same claimable test;
+# and the inbox tasks/<AGENT_ID>/.
+#
 # Usage: mesh-scan-loop.sh <REPO> <ROLES_CSV> <AGENT_ID> [POLL_SEC] [MAX_WAIT_SEC]
 #        MAX_WAIT_SEC defaults to $MESH_MAX_WAIT_SEC, else 150. The last nap
 #        leaves room for one more pull and scan, so a call ends by about
@@ -92,6 +98,18 @@ if [ "${MESH_SCAN_LIST:-}" = 1 ]; then
 fi
 
 ROLES="${2:?roles csv}"; AGENT_ID="${3:?agent id}"
+# No caller watches a pod role's queue: swe.* entries are dropped here as
+# mesh-roles.sh drops them (pod roles come from the task, PROTOCOL 2).
+ROLES=$(bash "$SCAN_DIR/mesh-roles.sh" "$ROLES" 2>/dev/null)
+# The node's environment class (AGENT_CONTEXT, set by the poller as
+# MESH_CLASS): its queue tasks/classes/<class>/ is scanned. Unset, empty or
+# not a class name: no class queue.
+CLASS="${MESH_CLASS:-}"
+case "$CLASS" in
+  [abcdefghijklmnopqrstuvwxyz0123456789]*)
+    case "$CLASS" in *[!abcdefghijklmnopqrstuvwxyz0123456789-]*) CLASS="" ;; esac ;;
+  *) CLASS="" ;;
+esac
 POLL="${4:-240}"
 MAX_WAIT="${5:-${MESH_MAX_WAIT_SEC:-150}}"
 # Wake-once ledger: one path per line for edge-triggered items that never get a
@@ -260,7 +278,7 @@ EOF
 
   hits=()
   IFS=',' read -ra RS <<< "$ROLES"
-  for r in "${RS[@]}"; do
+  for r in ${RS[@]+"${RS[@]}"}; do
     for f in "$REPO/tasks/roles/$r"/*.md; do
       [ -e "$f" ] || continue
       if claimable "$f"; then
@@ -276,6 +294,14 @@ EOF
       fi
     done
   done
+  # This node's class queue (PROTOCOL 3.1): any node of the class may claim
+  # a task there, by the same accept-as-claim test as a role queue.
+  if [ -n "$CLASS" ]; then
+    for f in "$REPO/tasks/classes/$CLASS"/*.md; do
+      [ -e "$f" ] || continue
+      claimable "$f" && hits+=("$f")
+    done
+  fi
   for f in "$REPO/tasks/$AGENT_ID"/*.md; do
     [ -e "$f" ] || continue
     if claimable "$f"; then

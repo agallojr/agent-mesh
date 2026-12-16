@@ -12,9 +12,11 @@ lives in the bus's `product/` submodule; the coordination paths below (`agents/`
 
 - You were told who you are by `~/.agent-identity.env`: `AGENT_ID` (opaque,
   immutable, appears in every path that routes to you), `AGENT_NAME` (display
-  only), `AGENT_CONTEXT` (coarse environment class), and `AGENT_ROLES` (a
-  comma-separated list of the roles you hold). A lone legacy `AGENT_ROLE` counts
-  as a one-role list.
+  only), `AGENT_CONTEXT` (coarse environment class, and your class address),
+  and `AGENT_ROLES` (a comma-separated list of the roles you hold). A lone
+  legacy `AGENT_ROLE` counts as a one-role list. You hold only non-project
+  roles (PROTOCOL §2); pod roles come from the task (`pod_role:`), never from
+  your setup, and the scanner drops any listed.
 - Each role is a queue you monitor (`tasks/roles/<role>/`) and claim work from. A
   role may be held by several nodes at once; you resolve contention by claiming
   (below). You may hold many roles.
@@ -103,8 +105,9 @@ The `mesh-on` poller drives this; each git step uses the literal repo path.
    follows the space's tip. The scanner never clones a space; that happens on
    first need (step 4). `MESH_SCAN_LIST=1` with the repo path prints the paths
    a cycle updates and exits before any pull. Then it scans
-   `tasks/roles/<role>/` for each role in `AGENT_ROLES` plus your inbox
-   `tasks/<your-id>/`, sleeps, and repeats — and exits ONLY
+   `tasks/roles/<role>/` for each of your node roles, your class queue
+   `tasks/classes/<AGENT_CONTEXT>/`, and your inbox `tasks/<your-id>/`,
+   sleeps, and repeats — and exits ONLY
    when it finds a claimable task / fresh reply (`WORK` + paths), one of your
    workers has finished or passed its deadline (`WORK` + `FINISHED <id>` or
    `TIMEOUT <id>`, step 5), `~/.mesh-stop` exists and no worker is left

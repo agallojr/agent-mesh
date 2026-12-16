@@ -65,8 +65,13 @@ Normative detail: `spec/PROTOCOL.md` §4.1–4.2.
 
 **`~/.agent-identity.env` (mode 644)** says who this node is. `AGENT_ID` is
 the routing key and appears in bus paths: never change it. `AGENT_ROLES`
-names the `tasks/roles/<role>/` queues the node claims from. `librarian` and
-`archiver` belong on exactly one node each. `REPO_PATH` is the literal path of
+names the `tasks/roles/<role>/` queues the node claims from, and only
+non-project roles: `librarian`, `archiver` and `email-monitor` belong on
+exactly one node each, and the general worker roles, such as `build`,
+`install` and `slurm.submit`, on any number. Pod roles come from the task
+(`pod_role:`), never from a node's setup. `AGENT_CONTEXT` is the node's
+environment class, and its poller also claims from
+`tasks/classes/<AGENT_CONTEXT>/`. `REPO_PATH` is the literal path of
 the bus clone and must match the allowlist line. The template
 (`templates/agent-identity.env.template`) documents the optional keys: poll
 and heartbeat intervals, worker cap, poller and executor models, and email

@@ -72,6 +72,20 @@ Report these lines **verbatim and first**, under the heading
 `Nodes not polling`, before the buckets of Step 4. If the script prints
 nothing, write `none` under the heading. Do not reword, merge or drop a line.
 
+The same script has two modes a SWE Pod lead uses (swe-pod `PROCESS.md`
+§11); mesh-check itself runs neither:
+
+- `mesh-stale.sh /abs/repo --live <class> [--now <UTC>]` prints
+  `LIVE <class> <k>`, the count of nodes whose `context:` is `<class>` and
+  whose last poll is at most 3 heartbeat intervals old: the nodes the default
+  mode does not name. It exits 0 when `<k>` is at least 1, 1 when it is 0.
+- `mesh-stale.sh /abs/repo --lost --project proj:<name> [--bound <s>] [--now <UTC>]`
+  prints, for each `task.request` of that project in a class or role queue,
+  in task id order, `UNCLAIMED <task id> <to>: posted <age> s ago, bound
+  <bound> s` when no node has claimed it within the bound (2700 s by
+  default), or `ORPHANED <task id> <to>: <state>, its node not polling` when
+  its claiming node has stopped; nothing for any other task.
+
 ## Step 3 — pick the window (what "new" means)
 
 Report the range `BASE..HEAD`. Choose `BASE` in this order:
@@ -112,7 +126,8 @@ judgment is why this is a skill and not a grep. Buckets, in order:
 3. **Status changes** — `status/<task-id>.json`. One line each: task id, `state`
    (`accepted`/`running`/`done`/`failed`/`blocked`), and owning `agent_id`. Call out
    anything `failed`/`blocked` prominently, with its `error`/missing-credential name.
-4. **New tasks / messages posted** — Added `tasks/roles/<role>/*.md` and other direct
+4. **New tasks / messages posted** — Added `tasks/roles/<role>/*.md`,
+   `tasks/classes/<class>/*.md` and other direct
    inboxes (excluding the replies already covered). Shows work entering the mesh:
    id, `from`, `to`, `type`.
 5. **Node registrations** — `agents/*.yaml`. New nodes joining, or a node's

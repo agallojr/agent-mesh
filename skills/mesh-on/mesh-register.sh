@@ -9,6 +9,8 @@
 #   POLL_INTERVAL_SEC, MESH_HEARTBEAT_SEC, AGENT_ROLES or a legacy AGENT_ROLE),
 #   and only the key names, never the values, of $HOME/.agent-credentials.env
 #   when it exists.
+#   The roles are written as `roles:`, as mesh-roles.sh gives them: every
+#   swe.* pod role dropped, one stderr line for each (PROTOCOL 2).
 #   MESH_SESSION_MODEL, if set in the environment, is written as `model:`
 #   (the model id of the session that runs /mesh-on).
 # Output and exit status: those of mesh-commit.sh (COMMITTED <sha7> and
@@ -77,6 +79,9 @@ HB=$((10#$HB))  # leading zeros are decimal
 [ "$HB" -ge 1 ] || HB=900
 ROLES=$(idv AGENT_ROLES)
 [ -n "$ROLES" ] || ROLES=$(idv AGENT_ROLE)
+# Only non-project roles are node roles: mesh-roles.sh drops each swe.* pod
+# role and says so on stderr, which passes through to the caller.
+ROLES=$(bash "$DIR/mesh-roles.sh" "$ROLES")
 
 [ -d "$REPO/.git" ] || [ -f "$REPO/.git" ] || refuse "not a git repo: $REPO"
 
