@@ -56,6 +56,28 @@ rc=$?
 check "second run exits 0" eq "$rc" 0
 check "second run prints nothing" eq "$out2" ""
 
+# Links made through the bus's link, and the bus then named by its real
+# path: a target counts as into the bus once its existing folders resolve.
+# A dead link through a link that leads outside the bus is still kept.
+mkdir -p "$T/outside-real"
+ln -s "$T/outside-real" "$T/outlink"
+ln -s "$T/buslink/product/skills/via-a" "$C/skills/via-a"
+ln -s "$T/buslink/product/lenses/via/agent.md" "$C/agents/lens-via.md"
+ln -s "$T/outlink/gone" "$C/skills/via-outside"
+outb=$(/usr/bin/python3 "$HELPER" prune-links "$C" "$T/bus")
+rc=$?
+check "alias links, real bus path: exits 0" eq "$rc" 0
+want=$(printf '==> removed dead link %s\n' \
+  "$C/agents/lens-via.md" "$C/skills/via-a")
+check "alias links, real bus path: two reported" \
+  eq "$(printf '%s\n' "$outb" | sort)" "$want"
+check "alias skill link removed" gone "$C/skills/via-a"
+check "alias agent link removed" gone "$C/agents/lens-via.md"
+check "dead link through an outside link kept" dead "$C/skills/via-outside"
+check "live skill link still kept" live "$C/skills/lens"
+check "dead link outside the bus still kept" dead "$C/skills/outside"
+check "regular file still kept" cmp -s "$C/skills/notes.txt" "$T/notes.ref"
+
 # A relative link into the bus is made absolute against its own folder.
 ln -s "../../../bus/product/skills/rel" "$C/skills/rel"
 out3=$(/usr/bin/python3 "$HELPER" prune-links "$C" "$T/bus")

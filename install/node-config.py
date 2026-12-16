@@ -241,10 +241,11 @@ def identity(path: str, template: str, repo: str, roles: str, name: str,
 def prune_links(config: str, bus: str) -> None:
     """Unlink dead links into the bus, one level down in hooks, skills and
     agents. A link counts as into the bus when its target, made absolute
-    against the link's folder, starts with the bus path or its real path."""
+    against the link's folder, starts with the bus path or its real path,
+    or lies under the real path once its existing folders are resolved."""
+    real = os.path.realpath(bus) + os.sep
     roots = []  # type: List[str]
-    for root in (bus, os.path.realpath(bus)):
-        root = os.path.normpath(root) + os.sep
+    for root in (os.path.normpath(bus) + os.sep, real):
         if root not in roots:
             roots.append(root)
     for sub in ("hooks", "skills", "agents"):
@@ -257,7 +258,8 @@ def prune_links(config: str, bus: str) -> None:
                 continue
             target = os.path.normpath(
                 os.path.join(folder, os.readlink(entry)))
-            if any(target.startswith(root) for root in roots):
+            if any(target.startswith(root) for root in roots) \
+                    or os.path.realpath(target).startswith(real):
                 os.unlink(entry)
                 say("removed dead link " + entry)
 
