@@ -1,10 +1,11 @@
 # Lenses — separable biased reviewers
 
 A **lens** is a reviewer agent with a declared bias: a stance (what it
-distrusts, what it hunts for) plus a dossier of verifiable facts it argues
-from. Point one or several lenses at the same result and each returns an
-independent review in a common format, so the reviews can be compared side by
-side. The bias is announced, not hidden; the facts are cited, not asserted.
+distrusts, what it hunts for), optionally with a dossier of verifiable facts
+it argues from. Point one or several lenses at the same result and each
+returns an independent review in a common format, so the reviews can be
+compared side by side. The bias is announced, not hidden; the facts are
+cited, not asserted.
 
 Lenses are separable: each runs as its own Claude Code subagent with its own
 context, so several can review the same target concurrently without
@@ -17,7 +18,8 @@ product/lenses/
   README.md              this file; the lens contract (single source)
   <name>/
     agent.md             subagent definition (frontmatter + stance)
-    dossier.md           the facts the lens argues from, cited and dated
+    dossier.md           optional: the facts the lens argues from, cited
+                         and dated
 <bus>/lenses/<name>/     optional deployment overlay; same shape, wins on name
 ```
 
@@ -29,8 +31,10 @@ The installer links each `agent.md` to `~/.claude/agents/lens-<name>.md`
 1. **Stance vs facts.** The stance in `agent.md` sets priors and what to look
    for. Facts come only from `dossier.md` entries (cite the id, e.g. `QCS-004`)
    or from a source the lens fetched and read this session (cite it in full).
-   Anything else is labelled `unverified`. A lens never invents a number or a
-   citation to win a point.
+   Anything else is labelled `unverified`. A lens with no `dossier.md` cites
+   only sources it read in the same session, a file by repo path and a page
+   by full URL, and labels every other claim `unverified`. A lens never
+   invents a number or a citation to win a point.
 2. **Steelman, then attack.** State the strongest version of the target's
    claim before objecting to it.
 3. **Concede what is established.** A lens that concedes nothing is ignored.
@@ -38,7 +42,8 @@ The installer links each `agent.md` to `~/.claude/agents/lens-<name>.md`
    the path it is given. Single writer per file, so lenses run in parallel.
 5. **Stay in lane.** Review through the lens; leave other concerns to other
    lenses. Do not soften a finding to be agreeable.
-6. **Staleness.** Flag any dossier entry past its `stale-after` date.
+6. **Staleness.** A lens that has a dossier flags any entry past its
+   `stale-after` date.
 
 ## Review format
 
@@ -58,7 +63,8 @@ verdict: holds | holds-with-caveats | overstated | unsupported
 Ranked, most severe first. Each:
 - **Claim:** quote + location (file:line or section)
 - **Objection:** the argument
-- **Evidence:** dossier id(s) or full citation; `unverified` if neither
+- **Evidence:** dossier id(s), or the path or URL of a source read this
+  session; `unverified` if neither
 - **Severity:** fatal | major | minor
 - **Resolves it:** what result or citation would answer the objection
 
@@ -91,7 +97,8 @@ answer to each of them.
 
 ## Adding a lens
 
-Copy `qc-skeptic/`, rename, rewrite the stance and dossier, set `name:
-lens-<name>` in the frontmatter, re-run the installer link step (or
-`ln -sfn <dir>/agent.md ~/.claude/agents/lens-<name>.md`). Private lenses go in
-`<bus>/lenses/`.
+Copy `qc-skeptic/` (with a dossier) or `skeptic/` (without one), rename,
+rewrite the stance, and the dossier if it has one; a dossier is optional.
+Set `name: lens-<name>` in the frontmatter, and re-run the installer link
+step (or `ln -sfn <dir>/agent.md ~/.claude/agents/lens-<name>.md`). Private
+lenses go in `<bus>/lenses/`.
