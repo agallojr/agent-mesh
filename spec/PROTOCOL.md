@@ -1547,6 +1547,16 @@ staffed `librarian` drains its queue every cycle, a submission is normally filed
 into core or lore long before that window elapses, so archiving the swept message
 loses nothing (the durable copy lives in core or lore).
 
+**When the sweep runs.** The archiver sweeps at the end of every librarian pass
+(a poller drain, or an operator's ask to file), on the first cycle of its poller
+session, and when the operator asks; it is not left to a schedule, since a
+librarian node may be on the mesh only when its operator is present. The
+`mesh-archive` skill does the sweep in one commit. A `library.submit` is swept
+only by a sweep the librarian runs right after draining its queue (`--drained`),
+and one the librarian left unfiled is held (`--keep`), so no sweep retires an
+unprocessed submission. A `blocked` task is held until it is cancelled or
+settled, since it may still be cancelled (§6).
+
 **Sweep a task as a unit.** A task's message, its terminal `status/<id>.json`, its
 `outbox/<id>/<id>-result.md` and, when the result returns files (§5.1), its
 `outbox/<id>/<id>-files/` folder are one closed record — move them together, in the

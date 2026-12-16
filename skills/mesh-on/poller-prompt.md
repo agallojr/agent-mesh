@@ -749,8 +749,12 @@ file — do not create one; the records are self-describing. Write NO status fil
 drained, never claimed); the core or lore record is its only outcome. You are the sole
 writer of the records in core and lore. Records are small text; heavy payloads
 stay outside and are referenced by pointer. Re-verify stale lore. An empty queue is
-normal, not a fault. If you hold **`archiver`**: run the retention sweep per
-PROTOCOL.md §9 — sweep each aged task as a unit (message + terminal
+normal, not a fault. End every cycle that drained the queue with the
+`mesh-archive` skill, `--drained` and a `--keep <path>` for each submission
+you left unfiled (agent-operating.md, librarian: a librarian pass ends with an
+archive sweep). If you hold **`archiver`**: run the retention sweep per
+PROTOCOL.md §9 through the `mesh-archive` skill, on your first cycle and after
+every librarian drain — sweep each aged task as a unit (message + terminal
 `status/<id>.json` + `outbox/<id>/<id>-result.md` + its `outbox/<id>/<id>-files/`
 folder, if any, together in one commit, never a terminal status orphaned), and
 collect any pre-existing orphan status whose task is already archived, and any

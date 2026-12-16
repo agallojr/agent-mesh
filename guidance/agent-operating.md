@@ -282,8 +282,19 @@ them ONLY if that role is in your `AGENT_ROLES`:
   pushes to the space's `main`, never through the bus. Never write an
   `access: ro` space. Your node is the only one that holds push credentials
   for the spaces you file (memory-spaces §6.3).
+  **A librarian pass ends with an archive sweep.** A librarian pass is a
+  poller cycle that drains the queue, or an operator's ask to file anything
+  (`mesh-ref`, `mesh-refq`, "file this", "drain the queue"). An operator's
+  ask runs the whole pass, even when no poller is running: file what was
+  asked, drain `tasks/roles/librarian/`, then run the `mesh-archive` skill
+  with `--drained`, giving `--keep` for each submission you left unfiled.
+  If you do not also hold `archiver`, run it as a dry run and report what is
+  due. The operator's laptop is seldom on the mesh, so the pass, not a
+  schedule, is what keeps the bus swept.
 - **`archiver`** — sole writer of `_archive/**`. Run the retention sweep
-  (PROTOCOL.md §9): sweep each aged task **as a unit** — its message, its terminal
+  (PROTOCOL.md §9) with the `mesh-archive` skill: at the end of every librarian
+  pass, on the first cycle of a poller session, and whenever the operator asks.
+  Its script applies the rules below. Sweep each aged task **as a unit** — its message, its terminal
   `status/<id>.json`, its `outbox/<id>/<id>-result.md` and its
   `outbox/<id>/<id>-files/` folder, if the result returned files, moved together
   in one commit, never a terminal status left behind. Also collect pre-existing

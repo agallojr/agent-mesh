@@ -57,6 +57,12 @@ deleted the next time the skill runs with Chrome open. Never create or move a
 bookmark through AppleScript (lore-20261215-0001); `reap` only reads and
 deletes.
 
+## 4.5 Finish the librarian pass
+
+Run it once, after the last paper: drain `tasks/roles/librarian/` as the
+librarian duty says (agent-operating.md), then run the `mesh-archive` skill
+with `--drained`.
+
 ## 5. Report
 
 One line per queued bookmark: filed (ref id), already stored (ref id),
