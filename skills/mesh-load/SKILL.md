@@ -158,8 +158,8 @@ here. Anything to file in it goes to the space's librarian.
 
 ## 6. Record the loaded set
 
-The loaded set is a per-session flag file, keyed by the session id, as
-`mm-on` keeps its flag. It lists one space id per line:
+The loaded set is a per-session flag file, keyed by the session id. It
+lists one space id per line:
 
 ```sh
 DIR="${CLAUDE_CODE_CONFIG_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}/mesh-load"
