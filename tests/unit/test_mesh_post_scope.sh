@@ -2,7 +2,9 @@
 # Unit test of the commit scope of skills/mesh-post/mesh-post.sh (R4): its
 # commit holds only the message files it wrote, never a gitlink, while other
 # changes and a stale gitlink are pending in the checkout, a rejected push
-# included.
+# included. --pod-role (project-role-placement plan 2.4): the line after
+# project: and before git_grant:, only with --project and --type
+# task.request, and only one of the seven pod roles.
 set -u
 . "$(dirname "$0")/lib.sh"
 unit_setup
@@ -120,6 +122,51 @@ x"; do
   check "refused a cancels value with a space or a newline: exit 1" eq "$rc" 1
 done
 check "a refused --cancels writes no message" eq "$(msgs)" "$n0"
+check "and commits nothing" eq "$(g -C "$BUS" rev-parse HEAD)" "$before"
+
+# --pod-role (project-role-placement plan 2.4, R4): written as pod_role: <value>,
+# the line after project: and before git_grant:.
+out=$(bash "$MP" --type task.request --title "pod build" --body-file "$T/body.md" \
+  --to class:linux-server --project proj:unit-space --pod-role swe.build \
+  --git-grant agent-mesh:change/unit-change --repo "$BUS" --from op-main 2>&1); rc=$?
+check "a pod task with --pod-role and --git-grant exits 0" eq "$rc" 0
+f=$(written "$out")
+check "pod_role follows project and comes before git_grant" \
+  test "$(fmblock "$f" | sed 's/.*|timeout_min: 120|/X|/')" = \
+  "X|project: proj:unit-space|pod_role: swe.build|git_grant: {repo: agent-mesh, branch: change/unit-change}|"
+for r in spec plan lead build test review doc; do
+  out=$(bash "$MP" --pod-role "swe.$r" --project proj:unit-space --type task.request \
+    --title "pod $r" --body-file "$T/body.md" --to class:linux-server \
+    --repo "$BUS" --from op-main 2>&1); rc=$?
+  check "--pod-role swe.$r, before --type: exit 0 and its line" \
+    eq "$rc:$(sed -n 's/^pod_role: //p' "$(written "$out")")" "0:swe.$r"
+done
+out=$(bash "$MP" --type task.request --title "no pod role" --body-file "$T/body.md" \
+  --to class:linux-server --project proj:unit-space --repo "$BUS" --from op-main 2>&1)
+check "no --pod-role: no pod_role line" eq "$(grep -c '^pod_role:' "$(written "$out")")" 0
+before=$(g -C "$BUS" rev-parse HEAD); n0=$(msgs)
+for v in swe.deploy build swe. SWE.build " swe.build" "swe.build " ""; do
+  err=$(bash "$MP" --type task.request --project proj:unit-space --pod-role "$v" \
+    --title "refused" --body-file "$T/body.md" --to class:linux-server \
+    --repo "$BUS" --from op-main 2>&1 >/dev/null); rc=$?
+  check "refused --pod-role [$v]: exit 1 with the message" \
+    eq "$rc:$err" "1:mesh-post: invalid --pod-role value: $v"
+done
+err=$(bash "$MP" --type task.request --pod-role swe.build --title "refused" \
+  --body-file "$T/body.md" --to class:linux-server --repo "$BUS" --from op-main \
+  2>&1 >/dev/null); rc=$?
+check "--pod-role without --project: exit 1 with the message" \
+  eq "$rc:$err" "1:mesh-post: invalid --pod-role value: swe.build"
+err=$(bash "$MP" --type query --project proj:unit-space --pod-role swe.build \
+  --title "refused" --body-file "$T/body.md" --to class:linux-server --repo "$BUS" \
+  --from op-main 2>&1 >/dev/null); rc=$?
+check "--pod-role with --type query: exit 1 with the message" \
+  eq "$rc:$err" "1:mesh-post: invalid --pod-role value: swe.build"
+err=$(bash "$MP" --type task.request --project proj:unit-space --title "refused" \
+  --body-file "$T/body.md" --to class:linux-server --repo "$BUS" --from op-main \
+  --pod-role 2>&1 >/dev/null); rc=$?
+check "--pod-role with no value: exit 1" eq "$rc" 1
+check "a refused --pod-role writes no message" eq "$(msgs)" "$n0"
 check "and commits nothing" eq "$(g -C "$BUS" rev-parse HEAD)" "$before"
 
 unit_done

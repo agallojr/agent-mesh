@@ -118,7 +118,10 @@ When the space has a `pod.yaml` (a SWE Pod Project Space) and the bus holds
 swe-pod's `access.sh` at `<bus root>/swe-pod/access.sh`, check this node's
 access to the space and its code repos. Add `--write-space` when this
 node's `AGENT_ROLES` holds the role in the space's `librarian:` entry of
-`spaces.yaml`, and `--write-code` when it holds `swe.lead` or `swe.build`:
+`spaces.yaml`, and `--write-code` when the load is for a task whose
+`pod_role:` is a pod role that writes code (`swe.build` or `swe.doc`), or for
+the session of the space's lead, which makes the change branches. Pod roles
+come from the task or the session, never from a node's roles:
 
 ```sh
 sh /abs/bus/swe-pod/access.sh --space /abs/bus/<path> [--write-space] [--write-code]

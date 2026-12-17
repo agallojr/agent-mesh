@@ -37,16 +37,22 @@ ledger. Everything below is detail.
 ## 1. Mental model
 
 - **Peer-to-peer, role-addressed. No hub.** Every node holds one or more **roles**.
-  You address work to a *role*, not a machine, and whichever node holds that role
-  claims and runs it. Nodes talk to each other directly; nothing routes through a
+  You address work to a *role*, or to an *environment class*, not a machine,
+  and whichever node holds that role, or one node of that class, claims and
+  runs it. Nodes talk to each other directly; nothing routes through a
   center.
-- **SWE Pod roles.** The seven roles `swe.spec`, `swe.plan`, `swe.lead`,
-  `swe.build`, `swe.test`, `swe.review` and `swe.doc` are per-task-output roles
-  (PROTOCOL §2): each holder writes only its own
-  `outbox/<agent-id>/<task-id>-result.md`, so any number of nodes may hold
-  each one. Registering a node for one means adding it to `AGENT_ROLES` in
-  that node's `~/.agent-identity.env`. Nothing else changes: the protocol, the
-  guidance and the poller treat them like any other role.
+- **Node roles.** A node takes from its setup (`AGENT_ROLES` in its
+  `~/.agent-identity.env`) only the non-project roles (PROTOCOL §2):
+  `librarian`, `archiver` and `email-monitor`, one node each, and the general
+  worker roles, such as `build`, `install` and `slurm.submit`, any number of
+  nodes. Pod roles come from the task (`pod_role:`), never from a node's
+  setup. A node that still lists one drops it, and its start report says so.
+- **Environment classes.** A node's class is its `AGENT_CONTEXT`, such as
+  `linux-server` or `macos-laptop`. A task posted to `class:<class>` waits in
+  `tasks/classes/<class>/` until one node of that class claims it. A SWE Pod
+  project's placement (`pod.yaml`) says where each pod role runs, local or a
+  class, and its lead posts pod tasks to that class, naming the role in the
+  task, so any node of the class can run any pod role.
 - **Git is the bus.** There is no message broker. Coordination happens entirely
   through append-only files in a private git repo (your bus,
   `agent-mesh-<mesh>`, named for the mesh, section 10).
@@ -145,6 +151,7 @@ quick `git -C /abs/bus pull` then a look) to see state.
 |------|---------|
 | `agents/<id>.yaml` | Self-registration; who exists and their `roles`/id. |
 | `tasks/roles/<role>/` | A role queue; work waiting for any holder to claim. Also carries `library.submit` items for `role:librarian`, which the librarian drains rather than claims. |
+| `tasks/classes/<class>/` | A class queue; work waiting for one node of that environment class to claim. |
 | `tasks/<id>/` | A node's direct inbox (replies, pings, targeted sends). |
 | `status/<task-id>.json` | Current state of a task (see section 5). |
 | `outbox/<id>/<task-id>-result.md` | A node's published result for a task. |
@@ -828,7 +835,10 @@ The config here is the node's Claude Code config folder:
 - **Bus** — your private bus git repo (`agent-mesh-<mesh>`, one per mesh,
   named for the mesh); the only channel nodes use to coordinate.
 - **Role** — a named queue (`tasks/roles/<role>/`) and the unit of addressing. Any
-  node may hold several; a role may be held by several nodes.
+  node may hold several; a role may be held by several nodes. Nodes hold only
+  non-project roles; a pod task names its pod role itself.
+- **Environment class** — a node's `AGENT_CONTEXT`, and an address: a task to
+  `class:<class>` is claimed by one node of that class.
 - **Claim (accept-as-claim)** — how competing holders of a role avoid double-running
   a task: the first to write an `accepted` status and push owns it; the others yield.
 - **Product** — the shipped code, living in a `product/` git **submodule**

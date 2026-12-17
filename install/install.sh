@@ -28,9 +28,13 @@ Joins this machine to the mesh whose bus is <bus url>, or starts a new mesh
 if that repo is empty or missing.
 
   --bus URL           the bus repo, named agent-mesh-<mesh>       (required)
-  --roles LIST        roles this node holds, comma-separated. Default for a
-                      new mesh: librarian,archiver; joining: build. An
-                      existing ~/.agent-identity.env keeps its roles.
+  --roles LIST        roles this node holds, comma-separated: non-project
+                      roles only (librarian, archiver, email-monitor, one
+                      node each; build, install, slurm.submit and other
+                      worker roles, any number). Pod roles come from the
+                      task, never from a node. Default for a new mesh:
+                      librarian,archiver; joining: build. An existing
+                      ~/.agent-identity.env keeps its roles.
   --token TOKEN       git token for https remotes, stored with git's
                       credential helper (or set MESH_GIT_TOKEN)
   --path DIR          where to clone the bus     (default ~/agent-mesh-<mesh>)

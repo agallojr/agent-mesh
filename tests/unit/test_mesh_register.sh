@@ -2,7 +2,9 @@
 # Unit test of skills/mesh-on/mesh-register.sh (plan sections 2.2 and 2.4,
 # R4.S1): the node record has the PROTOCOL 4.3 fields plus poll_interval_sec
 # and last_poll, holds no credential value, and its commit holds only
-# agents/<id>.yaml while a stale product checkout leaves the pin unmoved.
+# agents/<id>.yaml while a stale product checkout leaves the pin unmoved. Its
+# roles: are mesh-roles.sh's output, so no swe.* pod role is recorded
+# (project-role-placement plan 2.5, R6.S1).
 set -u
 . "$(dirname "$0")/lib.sh"
 unit_setup
@@ -20,7 +22,7 @@ AGENT_ID=a1b2c3
 AGENT_NAME=unit-node
 AGENT_CONTEXT=macos-laptop          # frontier-login | macos-laptop
 POLL_INTERVAL_SEC=60
-AGENT_ROLES=build, swe.build
+AGENT_ROLES=librarian,swe.build
 REPO_PATH=$BUS
 #MESH_POLLER_MODEL=sonnet
 EOF
@@ -45,7 +47,7 @@ check "schema_version" eq "$(field schema_version)" 1
 check "agent_id" eq "$(field agent_id)" a1b2c3
 check "agent_name" eq "$(field agent_name)" unit-node
 check "context" eq "$(field context)" macos-laptop
-check "roles" eq "$(field roles)" "[build, swe.build]"
+check "roles: [librarian] for librarian,swe.build" eq "$(field roles)" "[librarian]"
 check "hostname is set" test -n "$(field hostname)"
 check "platform is set" test -n "$(field platform)"
 check "cwd is the repo" eq "$(field cwd)" "$BUS"
@@ -111,6 +113,17 @@ for pair in 08:8 09:9 0900:900 0100:100 00:900 007:7; do
   check "heartbeat_sec for ${pair%%:*} is ${pair##*:}" \
     eq "$(field heartbeat_sec)" "${pair##*:}"
 done
+
+# Pod roles are dropped wherever they sit; a list of only pod roles is empty.
+sed -i.bak -e 's/^AGENT_ROLE=.*/AGENT_ROLES=swe.lead, build ,swe.doc,install/' \
+  "$HOME/.agent-identity.env"
+rm -f "$HOME/.agent-identity.env.bak"
+bash "$MR" "$BUS" >/dev/null 2>&1
+check "roles: pod roles dropped, order kept" eq "$(field roles)" "[build, install]"
+sed -i.bak -e 's/^AGENT_ROLES=.*/AGENT_ROLES=swe.build/' "$HOME/.agent-identity.env"
+rm -f "$HOME/.agent-identity.env.bak"
+bash "$MR" "$BUS" >/dev/null 2>&1
+check "roles: only a pod role gives []" eq "$(field roles)" "[]"
 
 # Refusals write nothing.
 head=$(g -C "$BUS" rev-parse HEAD)

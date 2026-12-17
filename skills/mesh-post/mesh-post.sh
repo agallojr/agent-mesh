@@ -16,11 +16,15 @@
 #                [--priority low|normal|high] [--timeout-min N] \
 #                [--credentials K1,K2] [--depends-on id1,id2] \
 #                [--project proj:<name>] [--cancels <task id>] \
-#                [--git-grant <repo>:change/<id>] \
+#                [--pod-role swe.<role>] [--git-grant <repo>:change/<id>] \
 #                [--from <id>] [--repo <path>] [--dry-run]
 #
-#   <target>  role:<role>  -> tasks/roles/<role>/   (any holder claims it)
-#             <agent_id>   -> tasks/<agent_id>/     (direct inbox: reply / pin)
+#   <target>  role:<role>   -> tasks/roles/<role>/     (any holder claims it)
+#             class:<class> -> tasks/classes/<class>/  (one node of that
+#                              environment class claims it; <class> matches
+#                              ^[a-z0-9][a-z0-9-]*$, else exit 1, nothing
+#                              written)
+#             <agent_id>    -> tasks/<agent_id>/       (direct inbox: reply / pin)
 #   --type    task.request | task.cancel | query | reply | library.submit | ...
 #   --project optional project memory space, proj:<name> matching
 #             ^proj:[a-z0-9][a-z0-9-]*$; written as the line after timeout_min:
@@ -33,6 +37,13 @@
 #             read by the claiming node (PROTOCOL section 5). Allowed only
 #             with --type task.cancel; otherwise, or with an invalid value, it
 #             exits 1 and writes nothing.
+#   --pod-role the SWE Pod role a pod task runs as, one of swe.spec,
+#             swe.plan, swe.lead, swe.build, swe.test, swe.review, swe.doc;
+#             written as pod_role: <value>, the line after project: and before
+#             git_grant:. The claiming node runs the task as that role,
+#             whatever its own roles (PROTOCOL section 5). Needs --project
+#             and --type task.request; otherwise, or with another value, it
+#             exits 1 with "invalid --pod-role value" and writes nothing.
 #   --git-grant a SWE Pod build or doc task's grant, <repo>:change/<id> with
 #             <repo> a code repo of the project's pod.yaml; written as
 #             git_grant: {repo: <repo>, branch: change/<id>} after project:,
@@ -73,6 +84,27 @@ valid_project() {
   return 0
 }
 
+# True if $1 matches ^[a-z0-9][a-z0-9-]*$, an environment class. Explicit
+# character lists, as above.
+valid_class() {
+  case "$1" in
+    [abcdefghijklmnopqrstuvwxyz0123456789]*) ;;
+    *) return 1 ;;
+  esac
+  case "$1" in
+    *[!abcdefghijklmnopqrstuvwxyz0123456789-]*) return 1 ;;
+  esac
+  return 0
+}
+
+# True if $1 is one of the seven SWE Pod roles.
+valid_pod_role() {
+  case "$1" in
+    swe.spec|swe.plan|swe.lead|swe.build|swe.test|swe.review|swe.doc) return 0 ;;
+  esac
+  return 1
+}
+
 # True if $1 is <repo>:change/<id>, <repo> of [A-Za-z0-9._-] and <id>
 # matching ^[a-z0-9][a-z0-9-]*$. Explicit character lists, as above.
 valid_grant() {
@@ -107,12 +139,16 @@ valid_task_id() {
 
 TYPE=""; TITLE=""; BODY_FILE=""; PRIORITY="normal"; TIMEOUT_MIN="120"
 CREDS=""; DEPENDS=""; FROM=""; REPO=""; DRYRUN=0; PROJECT=""; CANCELS=""
-GRANT=""
+GRANT=""; POD_ROLE=""; POD_ROLE_SET=0
 TARGETS=""   # newline-separated
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --to)          TARGETS="$TARGETS${TARGETS:+$'\n'}$2"; shift 2 ;;
+    --to)          case "${2-}" in
+                     class:*) valid_class "${2#class:}" || \
+                                die "invalid class target: ${2-}" ;;
+                   esac
+                   TARGETS="$TARGETS${TARGETS:+$'\n'}$2"; shift 2 ;;
     --type)        TYPE="$2"; shift 2 ;;
     --title)       TITLE="$2"; shift 2 ;;
     --body-file)   BODY_FILE="$2"; shift 2 ;;
@@ -124,6 +160,8 @@ while [ $# -gt 0 ]; do
                    PROJECT="$2"; shift 2 ;;
     --cancels)     valid_task_id "${2-}" || die "invalid --cancels value: ${2-}"
                    CANCELS="$2"; shift 2 ;;
+    --pod-role)    valid_pod_role "${2-}" || die "invalid --pod-role value: ${2-}"
+                   POD_ROLE="$2"; POD_ROLE_SET=1; shift 2 ;;
     --git-grant)   valid_grant "${2-}" || die "invalid --git-grant value: ${2-}"
                    GRANT="$2"; shift 2 ;;
     --from)        FROM="$2"; shift 2 ;;
@@ -140,6 +178,8 @@ done
 [ -n "$TARGETS" ]   || die "at least one --to required"
 [ -z "$CANCELS" ] || [ "$TYPE" = task.cancel ] || \
   die "--cancels is allowed only with --type task.cancel"
+[ "$POD_ROLE_SET" = 0 ] || { [ "$TYPE" = task.request ] && [ -n "$PROJECT" ]; } || \
+  die "invalid --pod-role value: $POD_ROLE"
 [ -z "$GRANT" ] || { [ "$TYPE" = task.request ] && [ -n "$PROJECT" ]; } || \
   die "--git-grant needs --type task.request and --project"
 
@@ -199,8 +239,9 @@ scan_dir_for_stamp() {  # collect existing <STAMP>-NNNN seqs under a dir
 
 target_dir() {  # target -> queue dir (absolute)
   case "$1" in
-    role:*) echo "$REPO/tasks/roles/${1#role:}" ;;
-    *)      echo "$REPO/tasks/$1" ;;
+    role:*)  echo "$REPO/tasks/roles/${1#role:}" ;;
+    class:*) echo "$REPO/tasks/classes/${1#class:}" ;;
+    *)       echo "$REPO/tasks/$1" ;;
   esac
 }
 
@@ -266,6 +307,9 @@ while IFS= read -r TARGET; do
     echo "timeout_min: $TIMEOUT_MIN"
     if [ -n "$PROJECT" ]; then
       echo "project: $PROJECT"
+    fi
+    if [ -n "$POD_ROLE" ]; then
+      echo "pod_role: $POD_ROLE"
     fi
     if [ -n "$GRANT" ]; then
       echo "git_grant: {repo: ${GRANT%%:*}, branch: ${GRANT#*:}}"

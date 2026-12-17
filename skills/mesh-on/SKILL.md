@@ -38,14 +38,31 @@ cat ~/.agent-identity.env
 ```
 
 Extract `AGENT_ID`, `AGENT_NAME`, `AGENT_CONTEXT`, `POLL_INTERVAL_SEC`,
-the optional `MESH_HEARTBEAT_SEC` (default 900), `AGENT_ROLES` (comma-separated; becomes the registration `roles` list and the set
-of `tasks/roles/<role>/` queues this node monitors), `REPO_PATH`, and the optional
+the optional `MESH_HEARTBEAT_SEC` (default 900), `AGENT_ROLES` (comma-separated), `REPO_PATH`, and the optional
 `MESH_PRODUCT_TRACK`, `MESH_POLLER_MODEL`, `MESH_EXECUTOR_MODEL`,
 `MESH_MAX_WORKERS` and `MESH_PYTHON`. `MESH_PYTHON` is the interpreter
 `mesh-commit.sh` runs the git gate check under (set where `/usr/bin/python3`
 is older than 3.7, as on RHEL 8); the hooks in `~/.claude/settings.json` must
 run under the same one, which `install/install.sh` does. A lone legacy
-`AGENT_ROLE` is read as a one-role list. If `~/.agent-identity.env`
+`AGENT_ROLE` is read as a one-role list.
+
+A node holds only non-project roles (PROTOCOL §2): `librarian`, `archiver`
+and `email-monitor`, one node each, and the general worker roles, such as
+`build`, `install` and `slurm.submit`, any number of nodes. Pod roles come
+from the task (`pod_role:`), never from a node's setup. Run, with the literal
+list:
+
+```bash
+/abs/path/to/this/skill/mesh-roles.sh "<the AGENT_ROLES list>"
+```
+
+Its stdout is this node's roles, `NODE_ROLES`: the registration `roles` list
+and the set of `tasks/roles/<role>/` queues this node monitors. Each stderr
+line (`<role> is a pod role, which nodes no longer hold`) goes in the start
+report (Step 5), verbatim. `AGENT_CONTEXT` is also the node's class address:
+the poller scans `tasks/classes/<AGENT_CONTEXT>/` (PROTOCOL §2, §3.1).
+
+If `~/.agent-identity.env`
 is missing, STOP and tell the user to create it from
 `product/templates/agent-identity.env.template` in the bus. `REPO_PATH` must be a
 literal
@@ -169,8 +186,9 @@ Using the LITERAL repo path (substitute the real value of `REPO_PATH`):
    ```
 
    It overwrites `agents/<AGENT_ID>.yaml` (this file is yours alone) per
-   PROTOCOL.md §4.3: `hostname`, `platform`, `repo_commit`, `roles` (from
-   `AGENT_ROLES`), `poll_interval_sec` (from `POLL_INTERVAL_SEC`),
+   PROTOCOL.md §4.3: `hostname`, `platform`, `repo_commit`, `roles` (the
+   node roles, as `mesh-roles.sh` gives them), `context` (from
+   `AGENT_CONTEXT`), `poll_interval_sec` (from `POLL_INTERVAL_SEC`),
    `heartbeat_sec` (from `MESH_HEARTBEAT_SEC`, 900 when unset),
    `credentials_available` (KEY NAMES only, never values), `model`, and a fresh
    `registered_at` and `last_poll`. It then commits that one file through
@@ -193,7 +211,9 @@ prompt in `poller-prompt.md` in this skill directory as the poller's instruction
 with the placeholders filled in. Fill in `«SKILL_DIR»` with the literal absolute
 path of THIS skill directory (where `poller-prompt.md` and `mesh-scan-loop.sh`
 live — the bus's `product/skills/mesh-on/`); the poller needs it to launch the
-scan script. The poller prompt itself instructs the poller to load
+scan script. Fill `«AGENT_ROLES»` with `NODE_ROLES` from Step 1, never the raw
+list, and `«AGENT_CONTEXT»` with `AGENT_CONTEXT`: the poller passes it to the
+scanner as `MESH_CLASS`. The poller prompt itself instructs the poller to load
 `${REPO_PATH}/guidance/CLAUDE.md` on startup (it does not inherit the rules you
 loaded in Step 3 — it is a fresh context), so the operating rules govern it and
 every executor it dispatches. Spawn with `run_in_background: true` so your main
@@ -226,14 +246,17 @@ runs on the poller's model.
 ```
 
 and show the user its output, verbatim, then the `max workers:` line from
-Step 1, verbatim, and nothing else: one line `poller model: <model id>`,
+Step 1, verbatim, then each stderr line of `mesh-roles.sh` from Step 1,
+verbatim, and nothing else: one line `poller model: <model id>`,
 exactly one more line
 `model fallback: requested <value>, running <model id>` when the poller is not
 on the model asked for (an alias the organization's settings restrict, whose
 notice reads `Model "<value>" is restricted by your organization's settings.
 Using <id> instead.`, or a full id it could not run on), and last the
-`max workers:` line. With no fallback there is no fallback line. Polling goes
-on either way.
+`max workers:` line, then one line per pod role the identity file still
+lists, such as `swe.build is a pod role, which nodes no longer hold`. With no
+fallback there is no fallback line, and with no pod role listed no such line.
+Polling goes on either way.
 
 **Workers.** The poller does not wait on an executor. At its start it makes a
 workers folder (`mktemp -d`, outside the bus and every space checkout, its own
@@ -290,7 +313,7 @@ their terminal statuses, and stops once none is left.
 
 ## Step 6 — report and return
 
-Tell the user, in one or two lines: node name/id, role, context, poll interval,
+Tell the user, in one or two lines: node name/id, its node roles, context, poll interval,
 the worker cap, that the poller is running in the background, and that
 `/mesh-off` stops it. Then
 return control — do NOT block or loop in the main session.

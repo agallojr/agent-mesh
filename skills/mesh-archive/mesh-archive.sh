@@ -16,7 +16,9 @@
 #
 # What is due (PROTOCOL section 9; ages in whole s against --now):
 #   - a task unit whose status is done, failed or cancelled and was updated
-#     7 days ago or more: its message under tasks/, status/<id>.json, and
+#     7 days ago or more: its message under tasks/ (a role queue
+#     tasks/roles/<role>/, a class queue tasks/classes/<class>/ or a direct
+#     inbox tasks/<agent>/), status/<id>.json, and
 #     outbox/<agent>/<id>-result.md with its <id>-files/ folder, together;
 #   - a reply, or with --drained a library.* message, created 3 days ago or more;
 #   - orphans 7 days old or more: a terminal status with no message, a result
@@ -160,8 +162,9 @@ ma_outbox_of() {  # ma_outbox_of <id>: the result and -files folder, if present
 
 ma_terminal() { case "$1" in done|failed|cancelled) return 0 ;; esac; return 1; }
 
-# 1. Messages in every queue: role queues and direct inboxes.
-for f in "$REPO"/tasks/roles/*/*.md "$REPO"/tasks/*/*.md; do
+# 1. Messages in every queue: role queues, class queues and direct inboxes.
+for f in "$REPO"/tasks/roles/*/*.md "$REPO"/tasks/classes/*/*.md \
+         "$REPO"/tasks/*/*.md; do
   [ -f "$f" ] || continue
   rel=${f#"$REPO"/}
   id=$(ma_fm id "$f"); type=$(ma_fm type "$f"); created=$(ma_fm created "$f")

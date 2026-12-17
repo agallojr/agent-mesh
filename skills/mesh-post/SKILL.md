@@ -1,6 +1,6 @@
 ---
 name: mesh-post
-description: Post one or more task/query messages into the agent mesh — addressed to a role (any holder claims it) or to a specific node's direct inbox — in one turnkey step. Writes schema-correct message files into the coordination repo, assigns globally-unique ids, and pushes. Use when you (as an operator, or as a node) want to ask a role to do something, fan one request out to several roles/nodes, or ping a node, in the hubless role-addressed mesh. Does not run the poller loop; it just drops messages.
+description: Post one or more task/query messages into the agent mesh — addressed to a role (any holder claims it), an environment class (one node of that class claims it) or a specific node's direct inbox — in one turnkey step. Writes schema-correct message files into the coordination repo, assigns globally-unique ids, and pushes. Use when you (as an operator, or as a node) want to ask a role to do something, fan one request out to several roles/nodes, or ping a node, in the hubless role-addressed mesh. Does not run the poller loop; it just drops messages.
 allowed-tools: Read, Write, Bash, Glob, Grep
 ---
 
@@ -8,8 +8,9 @@ allowed-tools: Read, Write, Bash, Glob, Grep
 
 The mesh is peer-to-peer and role-addressed: no hub. To get work done you drop a
 message into a **role queue** (`tasks/roles/<role>/`) and whichever node holds that
-role claims it; or into a node's **direct inbox** (`tasks/<agent_id>/`) to ping or
-pin work to one node. This skill sends such messages and pushes them. It is the
+role claims it; into a **class queue** (`tasks/classes/<class>/`) and one node
+of that environment class claims it; or into a node's **direct inbox**
+(`tasks/<agent_id>/`) to ping or pin work to one node. This skill sends such messages and pushes them. It is the
 operator's SEND verb (`guidance/operator-interface.md`); a node may use it too. It
 writes only the message file(s) it creates — never `status/**`, never anything else.
 
@@ -26,8 +27,9 @@ You supply (judgment the script can't do):
   `query`, Goal + Context is enough). Inline every path, commit, branch, prior
   result, and lore id the reader needs. This is the intelligence; write it well.
 - **target(s), type, title** — and optionally priority, timeout, credentials,
-  the project memory space the task works in (`--project`), and for a
-  `task.cancel` the task it cancels (`--cancels`).
+  the project memory space the task works in (`--project`), a SWE Pod task's
+  role (`--pod-role`), and for a `task.cancel` the task it cancels
+  (`--cancels`).
 
 The script does (every mechanical, error-prone part — do NOT do these by hand):
 - resolves `from` (AGENT_ID from `~/.agent-identity.env`, else `op-main`) and the
@@ -39,8 +41,8 @@ The script does (every mechanical, error-prone part — do NOT do these by hand)
   ids (status files are keyed by id in one global namespace, so shared ids collide);
 - emits the §5 frontmatter (with `project:` as the line after `timeout_min:`
   when `--project` is given, and no `project:` line otherwise; then
-  `cancels: <task id>` when `--cancels` is given) and places each file in the
-  right queue;
+  `pod_role:` and `git_grant:` when given; then `cancels: <task id>` when
+  `--cancels` is given) and places each file in the right queue;
 - **scope-commits only the files it wrote**, naming each on the add and the
   commit and never staging the bus whole, so it never records a submodule pin
   (PROTOCOL §8, "The commit rule"), with a plain-text message, and pushes with
@@ -63,11 +65,14 @@ The script does (every mechanical, error-prone part — do NOT do these by hand)
   --body-file /tmp/mesh-post-body.md
 ```
 
-   Flags: `--to` (repeatable) is `role:<role>` or a bare `<agent_id>`; `--type` is
+   Flags: `--to` (repeatable) is `role:<role>`, `class:<class>` or a bare
+   `<agent_id>`; `--type` is
    `task.request` | `query` | `reply` | `task.cancel` | `library.submit` | …;
    `--title` is a kebab-case slug; optional `--priority low|normal|high` (default
    normal), `--timeout-min N` (default 120), `--credentials K1,K2` (KEY NAMES only,
    never values), `--depends-on id1,id2`, `--project proj:<name>`,
+   `--pod-role swe.<role>` and `--git-grant <repo>:change/<id>` (with
+   `--project` and `--type task.request` only),
    `--cancels <task id>` (with `--type task.cancel` only), `--from <id>`,
    `--repo <path>`. Add `--dry-run` to write + stage without commit/push when you
    want to inspect first.
@@ -89,8 +94,23 @@ The script does (every mechanical, error-prone part — do NOT do these by hand)
   writes no message. The space must be mounted on the bus (`spaces.yaml`);
   posting does not check that, and a claiming node that cannot find it blocks
   the task.
+- **`--to class:<class>` addresses an environment class.** The task goes to
+  `tasks/classes/<class>/`, and one node whose `context:` (its
+  `AGENT_CONTEXT`) is `<class>` claims it (PROTOCOL §2). `<class>` must match
+  `^[a-z0-9][a-z0-9-]*$`; any other value exits 1 with
+  `mesh-post: invalid class target: <value>` and writes no message. A SWE Pod
+  lead posts pod tasks this way, to the class its project's placement names.
+- **`--pod-role` names the pod role a SWE Pod task runs as.** One of
+  `swe.spec`, `swe.plan`, `swe.lead`, `swe.build`, `swe.test`, `swe.review`,
+  `swe.doc`, written as `pod_role:` after `project:`. The claiming node runs
+  the task as that role, whatever its own roles: pod roles come from the
+  task, never from a node's setup (PROTOCOL §2, §5). It needs `--project` and
+  `--type task.request`; otherwise, or for any other value, it exits 1 with
+  `mesh-post: invalid --pod-role value: <value>` and writes no message. A
+  lead posts, for example,
+  `--to class:linux-server --pod-role swe.build --project proj:<name>`.
 - **`--git-grant` lets a SWE Pod build or doc task push its branch.** A pod
-  lead gives it on a `swe.build` or `swe.doc` task:
+  lead gives it on a task whose `--pod-role` is `swe.build` or `swe.doc`:
   `--git-grant <repo>:change/<id>`, with `<repo>` a code repo of the space's
   `pod.yaml`. It needs `--project` and `--type task.request`. The claiming
   node checks the grant against the space, clones the branch for the
@@ -106,12 +126,27 @@ The script does (every mechanical, error-prone part — do NOT do these by hand)
   worker and the processes it recorded and sets the task `cancelled`; a task
   not yet running (`accepted`, `blocked`) is set `cancelled`; a task that has
   already ended is left as it is, and the cancel says so (PROTOCOL §8).
+- **`mesh-withdraw.sh` takes back a task you posted.** Beside this file:
+  `mesh-withdraw.sh <task id> [--from <id>] [--repo <path>] [--now <UTC>] [--dry-run]`,
+  identity and repo resolved as above. If no node has claimed the task it
+  writes its status straight to `cancelled`, as you, and pushes that file
+  alone (`WITHDRAWN <id>`); if a node claimed it first it says
+  `TAKEN <id>` and leaves it to that node; if the node holding it has
+  stopped polling it posts a `task.cancel` to that node (`CANCEL SENT <id>`),
+  and if that post fails it takes back the local commit and cancel file
+  (`REFUSED the task.cancel for <id> was not posted`), so `mesh-stale.sh
+  --lost` still names the task; a task whose node is polling, or that has ended, is left as it is
+  (`HELD <id>: its node is polling`, `ENDED <id> <state>`). It refuses a
+  task another sender posted (`NOT YOURS <id>`) and names one it cannot find
+  (`UNKNOWN <id>`). Resend a withdrawn task only on `WITHDRAWN` or
+  `CANCEL SENT`, so one copy at most ever runs (PROTOCOL §3.1, §6).
 - **Type tells the consumer what it is.** `task.request`/`query`/`task.cancel` are
   claimable work (get a `status/<id>.json`); `library.submit` is drained by the
   librarian and gets no status; `reply` is information the recipient just surfaces.
 - **Unstaffed role is fine.** Posting to a role no node currently holds just waits
   until one comes online. To check who holds a role:
-  `grep -l "<role>" <repo>/agents/*.yaml`.
+  `grep -l "<role>" <repo>/agents/*.yaml`. A class works the same way; to
+  count its live nodes, `mesh-stale.sh <repo> --live <class>` (mesh-check).
 - **Git gate.** The script uses the literal `-C <repo>` form and a plain-text commit
   message, staging only its new files, so it stays inside the node git gate.
   Invoking mesh-post authorizes that one scoped commit+push — that is the skill's
