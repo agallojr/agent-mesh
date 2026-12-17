@@ -169,4 +169,21 @@ check "--pod-role with no value: exit 1" eq "$rc" 1
 check "a refused --pod-role writes no message" eq "$(msgs)" "$n0"
 check "and commits nothing" eq "$(g -C "$BUS" rev-parse HEAD)" "$before"
 
+
+# id uniqueness across queues: two separate posts in one minute to two
+# different queues get two ids, since status/<id>.json is one namespace.
+# A post that lands in the next minute would pass vacuously, so retry.
+postid() {
+  bash "$MP" --type task.request --title "$1" --body-file "$T/body.md" \
+    --to "$2" --repo "$BUS" --from op-main 2>&1 |
+    sed -n 's/^  .*  id=\([^ ]*\)  .*/\1/p' | head -1
+}
+for _try in 1 2 3; do
+  id1=$(postid "id one" class:hpc-login)
+  id2=$(postid "id two" role:review)
+  [ "${id1%-*}" = "${id2%-*}" ] && break
+done
+check "two posts in one minute to two queues share a minute" eq "${id2%-*}" "${id1%-*}"
+check "two posts in one minute to two queues get two ids" test "$id1" != "$id2"
+
 unit_done

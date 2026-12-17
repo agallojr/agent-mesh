@@ -36,7 +36,7 @@ The script does (every mechanical, error-prone part — do NOT do these by hand)
   repo path (REPO_PATH, else `--repo`);
 - `git pull --rebase` first;
 - assigns each message a **unique** id `<UTC-YYYYMMDDTHHMM>-<seq>`, where `<seq>`
-  avoids every id already used this minute in any target queue, in `status/`, and
+  avoids every id already used this minute in any queue under `tasks/`, in `status/`, and
   earlier in the same run — so fanning one task out to N targets yields N distinct
   ids (status files are keyed by id in one global namespace, so shared ids collide);
 - emits the §5 frontmatter (with `project:` as the line after `timeout_min:`

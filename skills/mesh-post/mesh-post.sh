@@ -58,7 +58,7 @@
 # id uniqueness: id is <UTC-YYYYMMDDTHHMM>-<seq>. status files are keyed by id
 # in ONE global namespace (status/<id>.json), so two messages must never share
 # an id — even across different queues. This allocates each message the smallest
-# <seq> not already used this minute by any target queue, by status/, or earlier
+# <seq> not already used this minute by any queue under tasks/, by status/, or earlier
 # in this same run. Posting one task to N roles therefore yields N distinct ids.
 #
 # Git gate: gated ops use the literal `-C <repo>` form and plain-text commit
@@ -245,8 +245,14 @@ target_dir() {  # target -> queue dir (absolute)
   esac
 }
 
-# pre-scan status/ (global id namespace) and every target queue
+# pre-scan status/ (global id namespace) and every queue under tasks/ (direct
+# inboxes, role queues and class queues), so two posts in one minute to two
+# different queues never share an id; then the target queues, which may be new
 scan_dir_for_stamp "$REPO/status"
+for q in "$REPO"/tasks/* "$REPO"/tasks/roles/* "$REPO"/tasks/classes/*; do
+  case "$q" in "$REPO/tasks/roles"|"$REPO/tasks/classes") continue ;; esac
+  [ -d "$q" ] && scan_dir_for_stamp "$q"
+done
 while IFS= read -r t; do
   [ -n "$t" ] || continue
   scan_dir_for_stamp "$(target_dir "$t")"
