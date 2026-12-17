@@ -322,7 +322,9 @@ setup_node() {
   for x in core lore tmp; do
     [ -e "$B/spaces/$x/.git" ] || git -C "$B" submodule update -q --init -- "spaces/$x"
     git -C "$B/spaces/$x" checkout -q main
-    git -C "$B/spaces/$x" pull -q --ff-only
+    # A node may set pull.rebase, which refuses any pull over an unsaved edit,
+    # such as another writer's spike in scratch; a fast-forward keeps it.
+    git -C "$B/spaces/$x" -c pull.rebase=false pull -q --ff-only
     say "space ${x} on main at $(git -C "$B/spaces/$x" rev-parse --short HEAD)"
   done
   local pm='!f() { git pull "$@"'
