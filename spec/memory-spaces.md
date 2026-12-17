@@ -305,8 +305,7 @@ shape what the session sees and where it looks first.
 2. If this node has not cloned it, initialize the submodule (clone on first
    need).
 3. Pull its tip and swap it into the session: print its catalog and add it to
-   the session's search scope. The loaded set is a per-session flag, like
-   `mm-on`'s.
+   the session's search scope. The loaded set is a per-session flag.
 
 A project space is also loaded, without asking, from the first of these that
 applies:

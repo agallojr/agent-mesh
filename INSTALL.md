@@ -48,9 +48,11 @@ already right, so a rerun repairs or updates a node:
   allow list, and a sudo deny. Any blanket `git add/commit/push` deny is
   dropped, because the gate decides those. A changed `settings.json` is
   backed up first, and a symlinked one is edited through the link. It links
-  every skill and agent from the product, the bus and the SWE Pod. If
-  `CLAUDE.md` does not already import the product base and the core
-  overlay, it adds them.
+  every skill and agent from the product, the bus and the SWE Pod. It then
+  removes each link in `hooks/`, `skills/` and `agents/` that points into
+  the bus at something that no longer exists, and leaves every other entry
+  alone. If `CLAUDE.md` does not already import the product base and the
+  core overlay, it adds them.
 - **Identity.** It creates `~/.agent-identity.env` with a new `AGENT_ID`, the
   host name, a detected `AGENT_CONTEXT`, the roles and `REPO_PATH`. On a rerun
   it keeps `AGENT_ID`, updates `REPO_PATH`, and changes roles only when

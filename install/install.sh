@@ -364,6 +364,8 @@ setup_node() {
     [ -f "$d" ] && link "$d" "$CONFIG/agents/$(basename "$d")"
   done
   say "linked skills and agents from the bus"
+  # A skill, hook or lens the bus no longer ships leaves a dead link: drop it.
+  "$PY" "$HELPER" prune-links "$CONFIG" "$B"
   "$PY" "$HELPER" claude-md "$CONFIG/CLAUDE.md" \
     "$B/product/guidance/best-practices.base.md" \
     "$B/spaces/core/best-practices.user.md"

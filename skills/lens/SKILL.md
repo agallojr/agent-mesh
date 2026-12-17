@@ -1,6 +1,6 @@
 ---
 name: lens
-description: Run one or more biased reviewer lenses (e.g. qc-skeptic) over a target file, note, or result, in parallel, each in its own subagent, then collect a side-by-side panel. Invoke when the user types /lens or asks for a lens / skeptic / panel review of a result.
+description: Run one or more biased reviewer lenses (e.g. qc-skeptic, skeptic) over a target file, note, or result, in parallel, each in its own subagent, then collect a side-by-side panel. Invoke when the user types /lens or asks for a lens / skeptic / panel review of a result.
 allowed-tools: Read, Bash, Glob, Grep, Task, Write
 ---
 

@@ -12,6 +12,9 @@ Subcommands, each idempotent and printing one line per change:
   identity <file> <template> <repo> <roles> <name> <context> <new-id> [<py>]
       create the node identity file, or update REPO_PATH and roles in it;
       a non-empty <py> sets MESH_PYTHON, and an existing line is kept
+  prune-links <config dir> <bus path>
+      remove each link directly in the config dir's hooks, skills and
+      agents that points into the bus and resolves to nothing
 
 Runs under /usr/bin/python3, any Python 3.6 or later. Writes follow
 symlinks, so a settings.json linked into a shared config is edited in place.
@@ -235,9 +238,36 @@ def identity(path: str, template: str, repo: str, roles: str, name: str,
            ("; set " + ", ".join(changed)) if changed else ""))
 
 
+def prune_links(config: str, bus: str) -> None:
+    """Unlink dead links into the bus, one level down in hooks, skills and
+    agents. A link counts as into the bus when its target, made absolute
+    against the link's folder, starts with the bus path or its real path,
+    or lies under the real path once its existing folders are resolved."""
+    real = os.path.realpath(bus) + os.sep
+    roots = []  # type: List[str]
+    for root in (os.path.normpath(bus) + os.sep, real):
+        if root not in roots:
+            roots.append(root)
+    for sub in ("hooks", "skills", "agents"):
+        folder = os.path.join(config, sub)
+        if not os.path.isdir(folder):
+            continue
+        for name in sorted(os.listdir(folder)):
+            entry = os.path.join(folder, name)
+            if not os.path.islink(entry) or os.path.exists(entry):
+                continue
+            target = os.path.normpath(
+                os.path.join(folder, os.readlink(entry)))
+            if any(target.startswith(root) for root in roots) \
+                    or os.path.realpath(target).startswith(real):
+                os.unlink(entry)
+                say("removed dead link " + entry)
+
+
 def main(argv: List[str]) -> int:
     cmds = {"settings": (settings, 4), "claude-md": (claude_md, 3),
-            "spaces-yaml": (spaces_yaml, 1), "identity": (identity, 7)}
+            "spaces-yaml": (spaces_yaml, 1), "identity": (identity, 7),
+            "prune-links": (prune_links, 2)}
     if len(argv) < 2 or argv[1] not in cmds:
         print(__doc__, file=sys.stderr)
         return 2
