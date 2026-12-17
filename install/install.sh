@@ -363,6 +363,8 @@ setup_node() {
   for d in "$B"/swe-pod/agents/*.md; do
     [ -f "$d" ] && link "$d" "$CONFIG/agents/$(basename "$d")"
   done
+  [ -f "$B/product/research/researcher.md" ] &&
+    link "$B/product/research/researcher.md" "$CONFIG/agents/researcher.md"
   say "linked skills and agents from the bus"
   # A skill, hook or lens the bus no longer ships leaves a dead link: drop it.
   "$PY" "$HELPER" prune-links "$CONFIG" "$B"

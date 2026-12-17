@@ -29,7 +29,7 @@ The installer links each `agent.md` to `~/.claude/agents/lens-<name>.md`
 ## Contract — every lens obeys this
 
 1. **Stance vs facts.** The stance in `agent.md` sets priors and what to look
-   for. Facts come only from `dossier.md` entries (cite the id, e.g. `QCS-004`)
+   for. Facts come only from `dossier.md` entries (cite the entry's id)
    or from a source the lens fetched and read this session (cite it in full).
    Anything else is labelled `unverified`. A lens with no `dossier.md` cites
    only sources it read in the same session, a file by repo path and a page
@@ -95,10 +95,21 @@ Points raised but not grounded, or outside this lens.
 The `counter` field is mandatory: a lens armed with facts knows the best
 answer to each of them.
 
+## A lens whose stance comes from a space
+
+A dossier can grow into a research space (`product/research/RESEARCH.md`):
+the space's charter carries the stance, its verified findings are the
+dossier, and the lens is the `researcher` running its review practice over
+that space. Its agent is then thin: it loads the researcher role, the
+space's charter and its `FINDINGS.md`, and cites findings by id. A space is
+usually private to a deployment, so such a lens goes in the bus overlay,
+`<bus>/lenses/<name>/`, beside the space it reads.
+
 ## Adding a lens
 
-Copy `qc-skeptic/` (with a dossier) or `skeptic/` (without one), rename,
-rewrite the stance, and the dossier if it has one; a dossier is optional.
+Copy `skeptic/`, rename it, and rewrite the stance. Add a `dossier.md` in
+the entry format above if the lens argues from fixed facts, or build a
+research space and point a thin agent at it (above).
 Set `name: lens-<name>` in the frontmatter, and re-run the installer link
 step (or `ln -sfn <dir>/agent.md ~/.claude/agents/lens-<name>.md`). Private
 lenses go in `<bus>/lenses/`.

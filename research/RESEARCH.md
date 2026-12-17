@@ -1,0 +1,164 @@
+# The research layer of a Project Space
+
+- version: research-layer@1 (2026-12-17)
+- single source for the research layer: its files, categories, record
+  formats and checks. `researcher.md` (the role, beside this file) points
+  here and does not restate it; `research-views.py` builds the views (§7)
+  and runs the checks (§6) over a space.
+
+A Project Space is a project's memory. Any space may carry a research layer,
+a SWE Pod layer, both or neither, above the base every space has
+(memory-spaces §3.1). A space declares the layer by listing its categories
+in `space.yaml` and pinning this file's version in `research.yaml`. A space
+that later builds code adds the pod layer; nothing here moves.
+
+## 1. Files
+
+| Path | Kind | Owner or writer |
+|---|---|---|
+| `research.yaml` | manifest | the operator |
+| `CHARTER.md` | mutable, one owner | the operator; changes are decision records |
+| `STATUS.md`, `FINDINGS.md` | generated views | anyone may regenerate; never edited by hand |
+| `sources/src-<id>-<slug>.md` | one per source | researcher |
+| `surveys/svy-<id>-<slug>.md` | one per survey pass | researcher |
+| `findings/fnd-<id>-<slug>.md` | one claim per file | researcher; never edited once verified |
+| `verifications/ver-<id>-<slug>.md` | one per event | researcher, not the finding's extracting session |
+| `appraisals/apr-<id>-<slug>.md` | one per event | researcher |
+| `syntheses/syn-<id>-<slug>.md` | one per version | researcher; a new version supersedes |
+| `questions/oq-<id>-<slug>.md` | one per open question | researcher |
+| `reports/rpt-<id>-<slug>.md` | one per report | researcher |
+| `journal/jnl-<id>.md` | one per work session | researcher |
+
+Every file is written to the space by its librarian (memory-spaces §6.3).
+Ids are `<prefix>-<YYYYMMDDTHHMMZ>-<4 hex>` (memory-spaces §3.4).
+
+## 2. research.yaml
+
+```yaml
+research: 1
+layer: research-layer@1          # the pinned version of this file
+topic: <one line>
+vocabulary: applies_to.md        # optional: the tag list findings use
+cites: [core, proj:<other>]      # spaces whose findings this one may cite
+```
+
+## 3. The charter
+
+`CHARTER.md` has these sections, in order:
+
+1. **Topic**: one paragraph.
+2. **Program ties**: the projects and outputs the work bears on.
+3. **Scope rule**: what is in, what is adjacent, what is out, and how
+   sources are weighted.
+4. **Questions**: `Q1` to `Qn`, each with why it matters, the projects it
+   bears on, and what would change its answer. Question ids are never
+   reused.
+5. **Stance** (optional): the priors, the hunt list and what must be
+   conceded. **The space defines the stance**: a researcher working in a
+   space with a Stance section takes it for every practice there. A space
+   with no Stance section is neutral.
+6. **Seeds**: where the work starts.
+
+## 4. Common header
+
+Every record carries the PROTOCOL §7 common header (`schema_version`, `id`,
+`title`, `category`, `provenance`, `contexts`, `tags`, `retention`) under
+the space's header profile, plus:
+
+```
+by: <model id> <session id> <UTC ISO 8601>
+```
+
+`by` names the session that wrote the record. It is what the checks in §6
+run on.
+
+## 5. Record formats
+
+### Source card
+
+Front-matter: `core_ref` (when the library holds it), `citation`, `doi` or
+`arxiv`, `venue`, `refereed` (yes, no, unknown), `published_version_checked`
+(date and index), `evidence_kinds`, `relevance` (core, adjacent, primitive,
+out), `depth` (key, standard, skim), `questions`. Body: what it is, in two
+or three sentences, and why it is in scope.
+
+### Finding
+
+Front-matter: `aliases`, `kind` (theorem, numerical, hardware,
+resource-estimate, review-opinion), `venue_weight` (refereed-journal,
+refereed-conference, preprint, grey), `strength` (strong, moderate, weak,
+contested), `questions`, `bears_on`, `stale_after`; `tags` hold the
+`applies_to` vocabulary. Body sections, in order:
+
+- **Claim**: one falsifiable sentence.
+- **Numbers**: every value with its unit and its convention.
+- **Conditions**: equation, dimension, Re or Pe, grid, kappa, precision,
+  statevector, noisy simulation or which QPU, shots.
+- **Source**: a source card id and a locator (section, figure, table,
+  equation, theorem); or, until a card exists, the full citation.
+- **Counter**: the best opposing evidence known, cited. Mandatory.
+
+A finding imported from elsewhere keeps its original verification text in a
+**Verification (imported)** section and lists the fields still to fill in
+`x-backfill`.
+
+### Verification
+
+Front-matter: `findings` (ids), `result` (verified, corrected, failed).
+Body: what was re-read, at which locator, and any correction. A correction
+never edits the finding; it supersedes it with a new finding.
+
+### Appraisal
+
+Front-matter: `finding`, `status` (corroborated, contested, superseded,
+withdrawn), `links` (finding ids, local or qualified). Body: why.
+
+### Synthesis
+
+Front-matter: `question`, `supersedes`, `confidence` (high, medium, low).
+Body: the current answer in three to five sentences; the comparison table
+the question needs; the findings it rests on; contradictions; what would
+change the answer.
+
+### Report
+
+Front-matter: `kind` (delta, question, brief, reading), `as_of` (the last
+finding and synthesis it saw). Body: for the operator; every claim cites a
+finding or synthesis id.
+
+### Survey
+
+Front-matter: `questions`, `indexes` (library, arXiv, Crossref, OpenAlex,
+...). Body: the selection rule and search strings used, the sources found,
+included and excluded with a reason each, and the **reading proposal**: the
+sources the library lacks, ranked. The operator picks from it; picked
+sources enter the library through the ref queue, never through the survey.
+
+### Journal
+
+Body: who (by), the task, what was read, what was written, what is left.
+
+## 6. Checks
+
+A record that fails a check is not filed, or, if already filed, is
+superseded. `research-views.py` prints a `FLAG` line for the first three:
+
+- a verification's `by` session is the session that wrote a finding it
+  verifies;
+- a synthesis cites a source card, survey or report instead of findings,
+  appraisals and earlier syntheses;
+- an event cites a finding id the space does not hold.
+
+The writer and the librarian check the rest by reading:
+
+- a report makes a claim with no finding or synthesis id;
+- a record cites a space narrower than its own (memory-spaces §3.2), or a
+  space `research.yaml` does not list in `cites`.
+
+## 7. Views
+
+`FINDINGS.md`: one row per finding: id, aliases, title, questions, current
+status (from verifications and appraisals), strength, stale flag.
+`STATUS.md`: per question, the current synthesis and its confidence, counts
+of findings by status, open questions, and the as-of watermark of the last
+report. Both are rebuilt from the records.
