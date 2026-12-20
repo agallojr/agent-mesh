@@ -267,9 +267,11 @@ while IFS= read -r r <&3; do
     n=$(grep -naE -f "$W/profile" "$f" | head -n 1 | cut -d: -f1)
     if [ -n "$n" ]; then echo "REFUSED $r: profile line $n"; continue; fi
   fi
-  # Test fixtures are data, not records: the profile check only.
+  # Test fixtures are data, not records: the profile check only, also once
+  # archived (integrate's superseded-tests/, a retired suite).
   case "$r" in
-    changes/*/tests/fixtures/*|tests/*/fixtures/*) echo "CHECKED $r"; continue ;;
+    changes/*/tests/fixtures/*|tests/*/fixtures/*|changes/archive/*/fixtures/*)
+      echo "CHECKED $r"; continue ;;
     *.md) ;;
     *) echo "CHECKED $r"; continue ;;
   esac

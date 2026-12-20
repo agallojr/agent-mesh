@@ -146,8 +146,10 @@ The three checks, as the check script `check.sh` runs them:
   `<id>-<slug>.md` is not another holder of the companion's id. Evidence,
   decisions and handoffs are one file per event, so a record there whose
   path is already on `origin/main` with other content is refused as `id`.
-- **Test fixtures.** A file under `changes/*/tests/fixtures/` or
-  `tests/*/fixtures/` gets the profile check only, in every mode. Fixture
+- **Test fixtures.** A file under `changes/*/tests/fixtures/`,
+  `tests/*/fixtures/`, or a `fixtures/` folder anywhere under
+  `changes/archive/` (archived or retired tests) gets the profile check
+  only, in every mode. Fixture
   data may look like records, but it is a test's input, so its ids and
   citations are not checked.
 
