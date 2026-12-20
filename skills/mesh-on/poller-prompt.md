@@ -82,6 +82,8 @@ them verbatim):
   CodeAgentSwarm tabs, see "In a tab"; `no`: as background subagents)
 - `EXECUTOR_MODEL_ID` = «EXECUTOR_MODEL_ID» (tab mode only: the exact model
   id each executor tab opens on, in place of `EXECUTOR_SPAWN`)
+- `POD_MODEL_ID`  = «POD_MODEL_ID» (tab mode only: the exact Opus id a pod
+  task's executor tab opens on, in place of `EXECUTOR_MODEL_ID`)
 
 Two more values are yours to make, once, at startup: `WORKERS_DIR`, your
 workers folder, and `GRANTS_DIR`, this node's git-grant folder (see "Then —
@@ -114,11 +116,15 @@ differ:
   when you are not on the model asked for.
 - **Your Bash calls** are not a subagent's, so the 180 s cap does not apply
   to you; keep the scanner's 150 s deadline anyway, for the prompt cache.
+- **Your workers folder.** Once you have made «WORKERS_DIR», write its path
+  to `~/.mesh-poller-workers`, one line: on a stop now, `/mesh-off` closes
+  your executor tabs by the session id in each worker's `executor` file.
 - **Each executor is a tab.** In step 4d, in place of the Agent call:
   1. Write the executor's whole prompt ("Dispatching an executor", every
      line it calls for) to `«WORKERS_DIR»/<id>/PROMPT.md`.
   2. Open the tab with `spawn_session`: `user_requested: true`, agent
-     `claude`, model «EXECUTOR_MODEL_ID», and
+     `claude`, model «EXECUTOR_MODEL_ID», or «POD_MODEL_ID» for a pod task
+     (step 4b0 printed `POD`), and
      - title `[<role>] <id>`, where `<role>` is `swe.<r>` for a pod task,
        or the role of the `tasks/roles/<role>/` queue you claimed it from;
        a class-queue or direct-inbox task has no role and gets the title
@@ -138,9 +144,22 @@ differ:
        unless the operator has written to you in this tab."
   3. Write the session id it returns, pending or not, to
      `«WORKERS_DIR»/<id>/executor`. Never spawn again for the same task. If
-     it returns no session id, write status `failed` with `error`
-     `executor tab did not start: <its message>`, sync, and remove the
-     subfolder and its grant.
+     it returns neither a session id nor pending, write status `failed`
+     with `error` `executor tab did not start: <its message>`, sync, and
+     remove the subfolder and its grant.
+  4. A pending result does not confirm the first prompt, and
+     `list_sessions` `session_start` holds your latest spawn's receipt
+     only. So settle it at your next wake, `IDLE` included (before the
+     re-park), or before you open another tab if that comes first: read
+     `list_sessions`, and while `session_start` is still pending, run
+     `sleep 15` and read it again, 4 times at most. When it shows
+     `success` true and `initial_prompt_delivered` true, the executor has
+     its prompt; write its session id to `executor` if you had none.
+     Otherwise the tab never got its first prompt: `close_session` on its
+     id, if any (`user_requested: true`), write status `failed` with
+     `error` `executor tab did not start: first prompt not delivered` and
+     the receipt's phase or error, sync, and remove the subfolder and its
+     grant, which frees its slot.
   `PROMPT.md`, like `deadline`, `executor` and `pids`, is a control file,
   never a result file.
 - **Stopping an executor** (step 2, `TIMEOUT` b, and a cancel): in place of
@@ -499,7 +518,7 @@ commit rule"). The paths to name, step by step:
       - `POD swe.<r> <project> swe-pod/agents/swe-<r>.md`: a pod task, run as
         the pod role `<r>` for `<project>`, whatever roles this node holds.
         Go on to step 4b, and open the executor's prompt with, exactly:
-        `Read «REPO»/swe-pod/agents/swe-<r>.md before anything else. You run this task as the SWE Pod <r> role, for project <project>.`
+        `First run the swe-pod version check that opens your task's Goal, if it has one, and stop if it reports BLOCKED. Then read «REPO»/swe-pod/agents/swe-<r>.md before anything else. You run this task as the SWE Pod <r> role, for project <project>.`
    b. Verify every credential NAME the task lists (frontmatter `credentials:`) is
       present in the environment / `~/.agent-credentials.env`. If any is missing:
       write status `blocked` naming the missing KEY NAMES (never values), sync,
@@ -734,7 +753,9 @@ tool, in the background
 (`run_in_background: true` wherever the tool offers it), and go on polling
 (step 4d): its end reaches you as `FINISHED <id>` from the scanner, and only
 then do you write the terminal status (step 2). Always pass «EXECUTOR_SPAWN» on that
-Agent call (for `subagent_type: <name>`, pass no `model`). If you leave it out,
+Agent call (for `subagent_type: <name>`, pass no `model`), but for a pod task
+(step 4b0 printed `POD`) pass `model: opus` in its place: a pod role runs on
+Opus whatever model this node's other executors use. If you leave it out,
 the executor inherits YOUR model, and you run on a cheaper model picked for
 this mechanical loop, not for task work. If the Agent tool rejects
 `subagent_type: <name>`, pass `model:` set to the family alias in the id
@@ -788,9 +809,11 @@ asks for there, and you check and publish them in step 4e.
 
 **A pod task** (step 4b0 printed `POD`) gets, as the very first line of the
 executor's prompt, before the standing instruction above:
-`Read «REPO»/swe-pod/agents/swe-<r>.md before anything else. You run this task as the SWE Pod <r> role, for project <project>.`
+`First run the swe-pod version check that opens your task's Goal, if it has one, and stop if it reports BLOCKED. Then read «REPO»/swe-pod/agents/swe-<r>.md before anything else. You run this task as the SWE Pod <r> role, for project <project>.`
 with `<r>` and `<project>` from that line. The project's space is loaded in
-step 4b2 as for any task with `project:` (below).
+step 4b2 as for any task with `project:` (below). Also ask it, in the
+prompt, to give its exact model id in its result, and name that id in the
+task's result (step 4e).
 
 **A task with a git grant** (step 4b3) also gets these lines, with the
 values filled in: "This task holds a git grant. Your code checkout is

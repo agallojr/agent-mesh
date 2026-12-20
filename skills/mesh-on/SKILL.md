@@ -1,7 +1,7 @@
 ---
 name: mesh-on
 description: Enter the agent-mesh node loop. Spawns a background poller (a subagent, or a CodeAgentSwarm tab where the operator's guidance asks for tabs) that watches this node's role queues in the coordination repo, claims each task (accept-as-claim), dispatches it to a background executor subagent (up to the node's worker cap at once), and syncs status/results via git. The main session stays interactive; stop with /mesh-off. Use when the user wants this machine to join or resume the mesh.
-allowed-tools: Read, Write, Edit, Glob, Grep, Bash, Agent, TaskList, mcp__codeagentswarm-tasks__check_active, mcp__codeagentswarm-tasks__get_agent_models, mcp__codeagentswarm-tasks__spawn_session, mcp__codeagentswarm-tasks__list_sessions
+allowed-tools: Read, Write, Edit, Glob, Grep, Bash, Agent, TaskList, mcp__codeagentswarm-tasks__check_active, mcp__codeagentswarm-tasks__get_agent_models, mcp__codeagentswarm-tasks__spawn_session, mcp__codeagentswarm-tasks__list_sessions, mcp__codeagentswarm-tasks__close_session
 ---
 
 # mesh-on — join the agent mesh as a node
@@ -121,14 +121,16 @@ returns `active: true` (load it with ToolSearch when deferred; a false
 result, a missing tool or an error means no), and the operator's loaded
 guidance asks, for this node, that subagents run as tabs. Then
 `TAB_MODE=yes`; otherwise `TAB_MODE=no` and nothing below about tabs
-applies. In tab mode, also resolve the two exact model ids a tab needs,
+applies. In tab mode, also resolve the three exact model ids a tab needs,
 since `spawn_session` takes an exact id, not an alias or an agent name: call
 `get_agent_models` with agent `claude`, and for each of the poller and
-executor lines take the catalog id of that line's full id, or for an alias
-the catalog id equal to the alias when the catalog lists one (it lists
-`opus` and `sonnet` as ids), else the newest catalog id of that family. Keep them as `POLLER_MODEL_ID` and
-`EXECUTOR_MODEL_ID`. With no match, use subagents (`TAB_MODE=no`) and say
-why in one line.
+executor lines, and for the alias `opus` (a pod task's executor runs on
+Opus, whatever this node's executor model), take the catalog id of that
+line's full id, or for an alias the catalog id equal to the alias when the
+catalog lists one (it lists `opus` and `sonnet` as ids), else the newest
+catalog id of that family. Keep them as `POLLER_MODEL_ID`,
+`EXECUTOR_MODEL_ID` and `POD_MODEL_ID`. With no match, use subagents
+(`TAB_MODE=no`) and say why in one line.
 
 ## Step 2 — clear any stale stop sentinel
 
@@ -141,8 +143,26 @@ rm -f ~/.mesh-stop
 
 In tab mode, first check for a poller tab already running: if
 `~/.mesh-poller-session` exists and `list_sessions` shows that session open,
-start no second poller. Tell the user its tab name and stop here, leaving
-`~/.mesh-stop` as it was. Otherwise remove a stale `~/.mesh-poller-session`.
+check that it still polls, by this node's `last_poll` as `mesh-check`
+measures it (this checkout holds the node's own latest write, so no pull):
+
+```bash
+/abs/path/to/this/skill/../mesh-check/mesh-stale.sh /abs/repo
+```
+
+- No `NOT POLLING` or `NO LAST POLL` line names `AGENT_ID`: it polled
+  within 3 heartbeat intervals. Start no second poller. Tell the user its
+  tab name and stop here, leaving `~/.mesh-stop` as it was.
+- A line names it: the poller has stopped polling and reads no sentinel.
+  Follow "Stop now" in Step 2 of `../mesh-off/SKILL.md` beside this skill
+  (that step alone: raise no sentinel), with `user_requested: true`: the
+  user's `/mesh-on` is the ask. Tell the user the old poller had stopped
+  polling, give them that step's list of tasks left `running`, and go on to
+  start a new poller.
+
+With no open poller tab, follow steps 2 to 4 of that "Stop now" for any
+worker left in `~/.mesh-poller-workers`; with no such file, remove a stale
+`~/.mesh-poller-session`.
 
 ## Step 3 — load operating guidance (do this before registering)
 
@@ -241,9 +261,10 @@ session returns immediately and stays interactive.
 
 **In tab mode** (Step 1), open the poller as a tab, not a subagent:
 
-1. Fill the poller prompt as below, with «TAB_MODE» `yes` and
-   «EXECUTOR_MODEL_ID» the executor's exact id (in subagent mode «TAB_MODE»
-   is `no` and «EXECUTOR_MODEL_ID» is `none`). A tab's first prompt holds at
+1. Fill the poller prompt as below, with «TAB_MODE» `yes`,
+   «EXECUTOR_MODEL_ID» the executor's exact id and «POD_MODEL_ID» the Opus
+   id (in subagent mode «TAB_MODE» is `no` and «EXECUTOR_MODEL_ID» and
+   «POD_MODEL_ID» are `none`). A tab's first prompt holds at
    most 12000 characters, so write the filled prompt to a file: make a
    folder with `mktemp -d` (outside the bus and every space checkout) and
    write it there as `poller-prompt.md`.
@@ -255,7 +276,9 @@ session returns immediately and stays interactive.
    is your whole instruction set. Keep exactly the title you were opened
    with: if you set your own, pass it verbatim."
 3. Write the session id it returns to `~/.mesh-poller-session`, one line,
-   so `/mesh-off` in any session can find the tab. On a pending result,
+   so `/mesh-off` in any session can find the tab; the poller writes its
+   workers folder's path beside it, in `~/.mesh-poller-workers`, so
+   `/mesh-off` can find its executor tabs. On a pending result,
    never spawn again: read `list_sessions` `session_start` for the outcome.
    With no session id, tell the user, and start no subagent in its place.
 4. The poller's start report (its model, and any fallback) appears in its
@@ -279,7 +302,8 @@ parameter it stands for: `model: <alias>`, or `subagent_type: <name>` (with no
 the model running THIS session, which executors used to inherit through the
 poller. Fill `«POLLER_MODEL_REQUESTED»` with `MESH_POLLER_MODEL`, or `sonnet`.
 The poller passes «EXECUTOR_SPAWN» on every executor spawn, so task work never
-runs on the poller's model.
+runs on the poller's model, but for a pod task, whose executor it starts
+with `model: opus`.
 
 **Start report.** The poller's first act is to send this session one message,
 `poller model: <its exact model id>`. When it arrives, run

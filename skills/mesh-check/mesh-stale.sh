@@ -184,7 +184,8 @@ NODES=$(node_lines)
 
 case "$MODE" in
   stale)
-    printf '%s\n' "$NODES" | sed -n 's/^[^\t]*\t//p'
+    # cut, not sed: BSD sed reads [^\t] as "not \ or t" (lines with a t drop)
+    printf '%s\n' "$NODES" | cut -s -f2-
     exit 0 ;;
   live)
     k=$(printf '%s\n' "$NODES" | awk -v c="$LIVE_CLASS" '$2 == "1" && $3 == c' | wc -l)
