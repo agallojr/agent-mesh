@@ -1,7 +1,7 @@
 ---
 name: mesh-on
-description: Enter the agent-mesh node loop. Spawns a background poller subagent that watches this node's role queues in the coordination repo, claims each task (accept-as-claim), dispatches it to a background executor subagent (up to the node's worker cap at once), and syncs status/results via git. The main session stays interactive; stop with /mesh-off. Use when the user wants this machine to join or resume the mesh.
-allowed-tools: Read, Write, Edit, Glob, Grep, Bash, Agent, TaskList
+description: Enter the agent-mesh node loop. Spawns a background poller (a subagent, or a CodeAgentSwarm tab where the operator's guidance asks for tabs) that watches this node's role queues in the coordination repo, claims each task (accept-as-claim), dispatches it to a background executor subagent (up to the node's worker cap at once), and syncs status/results via git. The main session stays interactive; stop with /mesh-off. Use when the user wants this machine to join or resume the mesh.
+allowed-tools: Read, Write, Edit, Glob, Grep, Bash, Agent, TaskList, mcp__codeagentswarm-tasks__check_active, mcp__codeagentswarm-tasks__get_agent_models, mcp__codeagentswarm-tasks__spawn_session, mcp__codeagentswarm-tasks__list_sessions
 ---
 
 # mesh-on — join the agent mesh as a node
@@ -48,7 +48,7 @@ run under the same one, which `install/install.sh` does. A lone legacy
 
 A node holds only non-project roles (PROTOCOL §2): `librarian`, `archiver`
 and `email-monitor`, one node each, and the general worker roles, such as
-`build`, `install` and `slurm.submit`, any number of nodes. Pod roles come
+`macworker` and `geworker`, any number of nodes. Pod roles come
 from the task (`pod_role:`), never from a node's setup. Run, with the literal
 list:
 
@@ -115,6 +115,21 @@ Keep the line for the start report (Step 5), and fill the poller prompt's
 most tasks the poller runs at once; it counts every task alike, so a serial
 solver budget stays the executor's to honor.
 
+**Tab mode.** The poller and its executors run as CodeAgentSwarm (CAS) tabs
+instead of background subagents when both hold: CAS's `check_active`
+returns `active: true` (load it with ToolSearch when deferred; a false
+result, a missing tool or an error means no), and the operator's loaded
+guidance asks, for this node, that subagents run as tabs. Then
+`TAB_MODE=yes`; otherwise `TAB_MODE=no` and nothing below about tabs
+applies. In tab mode, also resolve the two exact model ids a tab needs,
+since `spawn_session` takes an exact id, not an alias or an agent name: call
+`get_agent_models` with agent `claude`, and for each of the poller and
+executor lines take the catalog id of that line's full id, or for an alias
+the catalog id equal to the alias when the catalog lists one (it lists
+`opus` and `sonnet` as ids), else the newest catalog id of that family. Keep them as `POLLER_MODEL_ID` and
+`EXECUTOR_MODEL_ID`. With no match, use subagents (`TAB_MODE=no`) and say
+why in one line.
+
 ## Step 2 — clear any stale stop sentinel
 
 `/mesh-off` works by writing `~/.mesh-stop`. Starting fresh, remove it so the new
@@ -123,6 +138,11 @@ poller is not killed on its first check:
 ```bash
 rm -f ~/.mesh-stop
 ```
+
+In tab mode, first check for a poller tab already running: if
+`~/.mesh-poller-session` exists and `list_sessions` shows that session open,
+start no second poller. Tell the user its tab name and stop here, leaving
+`~/.mesh-stop` as it was. Otherwise remove a stale `~/.mesh-poller-session`.
 
 ## Step 3 — load operating guidance (do this before registering)
 
@@ -219,6 +239,30 @@ loaded in Step 3 — it is a fresh context), so the operating rules govern it an
 every executor it dispatches. Spawn with `run_in_background: true` so your main
 session returns immediately and stays interactive.
 
+**In tab mode** (Step 1), open the poller as a tab, not a subagent:
+
+1. Fill the poller prompt as below, with «TAB_MODE» `yes` and
+   «EXECUTOR_MODEL_ID» the executor's exact id (in subagent mode «TAB_MODE»
+   is `no` and «EXECUTOR_MODEL_ID» is `none`). A tab's first prompt holds at
+   most 12000 characters, so write the filled prompt to a file: make a
+   folder with `mktemp -d` (outside the bus and every space checkout) and
+   write it there as `poller-prompt.md`.
+2. Open the tab with `spawn_session`: `user_requested: true` (the
+   operator's ask for `/mesh-on`, with their standing request for tabs),
+   agent `claude`, model `POLLER_MODEL_ID`, title `[poller] <AGENT_NAME>`,
+   activity `Polling the mesh queues for <AGENT_NAME>`, no project, and the
+   prompt: "Read <that file> in full before anything else and follow it: it
+   is your whole instruction set. Keep exactly the title you were opened
+   with: if you set your own, pass it verbatim."
+3. Write the session id it returns to `~/.mesh-poller-session`, one line,
+   so `/mesh-off` in any session can find the tab. On a pending result,
+   never spawn again: read `list_sessions` `session_start` for the outcome.
+   With no session id, tell the user, and start no subagent in its place.
+4. The poller's start report (its model, and any fallback) appears in its
+   own tab, not here: Step 5's "Start report" below does not apply. Give the
+   user the `max workers:` line and the `mesh-roles.sh` stderr lines from
+   Step 1, verbatim, and the poller tab's name.
+
 **Models.** Spawn the poller the way Step 1's poller line says: for
 `model <alias>`, pass `model: <alias>` on the Agent call; for `agent <name>`,
 pass `subagent_type: <name>` and no `model`. Unset, the poller runs on `sonnet`:
@@ -307,6 +351,7 @@ operator involvement.
 
 Record the returned poller handle (agent id) in your own context and also note it
 for the user, so `/mesh-off` in THIS session can stop it directly (at once).
+In tab mode the handle is the tab's session id in `~/.mesh-poller-session`.
 Cross-session, `/mesh-off` stops it via the `~/.mesh-stop` sentinel regardless:
 the poller then claims no new task, lets its running workers finish, writes
 their terminal statuses, and stops once none is left.

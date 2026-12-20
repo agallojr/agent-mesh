@@ -129,7 +129,7 @@ sh /abs/bus/swe-pod/access.sh --space /abs/bus/<path> [--write-space] [--write-c
 
 It only reads and dry-runs, so it changes nothing. Print its lines. On
 `NOT READY`, tell the user each `MISSING` line with its fix (swe-pod
-`PROCESS.md` §12, "Access"), then go on: the space still loads. Never pass
+`PROCESS.md` §11, "Access"), then go on: the space still loads. Never pass
 `--apply` here; adding allowlist lines is the user's call.
 
 ## 5. Print the catalog

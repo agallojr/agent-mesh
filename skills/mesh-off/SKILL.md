@@ -1,7 +1,7 @@
 ---
 name: mesh-off
-description: Leave the agent-mesh worker loop. Signals the background poller subagent (started by /mesh-on) to stop after its current task, and stops it directly if it is running in this session. Use when the user wants this machine to leave or pause the mesh.
-allowed-tools: Read, Write, Bash, TaskList, TaskStop
+description: Leave the agent-mesh worker loop. Signals the background poller (a subagent or a CodeAgentSwarm tab, started by /mesh-on) to stop after its current task, and stops it directly if it is running in this session or when the user wants it stopped now. Use when the user wants this machine to leave or pause the mesh.
+allowed-tools: Read, Write, Bash, TaskList, TaskStop, mcp__codeagentswarm-tasks__list_sessions, mcp__codeagentswarm-tasks__close_session
 ---
 
 # mesh-off — leave the agent mesh
@@ -27,6 +27,17 @@ its current sleep. Identify it as the background agent running the mesh poller.
 If no such task is listed, the poller is in another session (or already stopped);
 the sentinel from Step 1 will stop it on its next cycle — that is expected, not an
 error.
+
+**A poller in a tab.** If `~/.mesh-poller-session` exists, the poller runs in
+the CodeAgentSwarm tab it names. By default leave the tab to the sentinel:
+it claims nothing new, lets its running workers finish, writes their
+statuses, then closes its own tab. Only when the user wants it stopped now,
+close it with `close_session` on that id (`user_requested: true`: their
+`/mesh-off` is the ask), and close each executor tab still open whose title
+is a task id the poller ran (`list_sessions`). A task closed that way stays
+`running` on the bus; `mesh-check` shows it, and a `task.cancel` or a new
+poller's claim rules settle it. Remove `~/.mesh-poller-session` once the tab
+is closed.
 
 ## Step 3 — confirm and advise
 

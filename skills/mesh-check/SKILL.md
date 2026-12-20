@@ -72,8 +72,8 @@ Report these lines **verbatim and first**, under the heading
 `Nodes not polling`, before the buckets of Step 4. If the script prints
 nothing, write `none` under the heading. Do not reword, merge or drop a line.
 
-The same script has two modes a SWE Pod lead uses (swe-pod `PROCESS.md`
-§11); mesh-check itself runs neither:
+The same script has two modes a SWE Pod lead uses (swe-pod `MESH.md`
+§1 to §3); mesh-check itself runs neither:
 
 - `mesh-stale.sh /abs/repo --live <class> [--now <UTC>]` prints
   `LIVE <class> <k>`, the count of nodes whose `context:` is `<class>` and

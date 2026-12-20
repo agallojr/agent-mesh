@@ -236,7 +236,7 @@ allowlist must hold the space root. Messages are plain text on one line.
 ## 3. Integrate mode
 
 At a change's integrate, the change's lead files the update in one commit
-(swe-pod `PROCESS.md` §8): two renames, the change's tests into
+(swe-pod `PROCESS.md` §10): two renames, the change's tests into
 `tests/<id>/` and its folder into `changes/archive/<yyyy-mm-dd>-<id>/`, and
 the edited and new files. Only the lead uses this mode, and only there. It
 is the one exception to one record per commit.
