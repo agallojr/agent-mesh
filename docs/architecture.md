@@ -25,7 +25,7 @@ names, paths, credentials, or deployment specifics anywhere in it.
 - `templates/` — node identity / credentials templates, and the core, lore
   and scratch space templates (`templates/spaces/`).
 - `bus-skeleton/` — the executable form of "how to instantiate a bus": a
-  complete, working bus layout. Instantiation = copy skeleton + pin product.
+  complete, working bus layout. Instantiation = copy skeleton + mount product.
 - `install/` — the installer that scaffolds a bus from the skeleton and
   wires a node; `split-memory.sh`, which splits a bus's library and scratch
   into spaces; and `check-ready.sh`, a node's read-only readiness check.
@@ -69,11 +69,10 @@ its contents.
   base guidance under the instance overlay. The bus owns composition.
 - **Version stamp** — `BUS_LAYOUT` at the bus root: a single integer naming
   the layout this bus conforms to (see §4).
-- **The pin** — `product/` submodule + `.gitmodules`. The bus records
-  exactly which product commit its state was written against. Nodes ride
-  the recorded pin; only the operator (or an upgrade) advances it. A space's
-  gitlink is different: nodes follow the space's tip, and the gitlink moves
-  only as a checkpoint.
+- **The mounts** — `product/` (and `swe-pod/`) submodules + `.gitmodules`.
+  Nodes follow `main`: each keeps a code submodule on `main` at origin's
+  tip, and its gitlink in the bus is bookkeeping that nothing reads. A
+  space likewise follows its tip; its gitlink moves only as a checkpoint.
 
 **Names.** A repo is named by its scope: one that belongs to one mesh carries
 the mesh's name (the bus `agent-mesh-<mesh>`, its other repos
@@ -93,8 +92,8 @@ never committed anywhere:
   property, not a convention.
 - `~/.claude` wiring — settings, the git-gate hook, the allowlist, and the
   skill links. Hooks and skills are **symlinked** into the bus's `product/`
-  submodule (and the bus `skills/` overlay), so they upgrade when the pin
-  advances — nothing installed by copy that can go silently stale.
+  submodule (and the bus `skills/` overlay), so they upgrade when product
+  `main` moves — nothing installed by copy that can go silently stale.
 
 A node install and a node upgrade are both defined by the product
 (`INSTALL.md`, `upgrades/`); a bus upgrade note carries a node section when
@@ -121,16 +120,13 @@ mesh-on poller, or any agent pulling the bus), after `git pull` +
 4. Bus ahead — this product checkout is too old for this bus. Stop and
    report; never guess forward.
 
-Because nodes ride the recorded pin, an upgrade reaches a node only when
-the operator (or the upgrade flow itself) advances the pin — one bad push
-to product `main` cannot break a fleet.
-
-**Pin semantics.** Adopter mode (default): `submodule update` *without*
-`--remote`; nodes run exactly the product commit the bus records.
-Developer mode (the product maintainer's own mesh): the maintainer may
-track product tip locally, and their chained-pin tooling advances the
-recorded pin at every checkpoint. The two modes differ only in how often
-the pin moves.
+**Nodes follow main.** Each scan fast-forwards every code submodule to
+origin's `main` (`skills/mesh-on/mesh-follow-main.sh`), so a push to
+product `main` is the release, and a bad one reaches every node at its
+next scan. There is no pin mode. Why: the recorded pin never carried a
+decision (the operator's sync tooling moved it to `main` unreviewed), a
+pinned node could run code releases old, and tracking the tip with
+`--remote` left a detached HEAD where a later commit landed off `main`.
 
 ## 5. Composition — how overrides work
 

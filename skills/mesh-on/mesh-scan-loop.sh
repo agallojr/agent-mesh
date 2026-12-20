@@ -31,7 +31,7 @@
 # are the scanner's only git writes; mesh-commit.sh applies the git gate's
 # rules to them itself. The pull and submodule updates stay read-only and
 # ungated; a gitlink staged in the index is lifted out around the pull, so
-# the rebase of an unpushed heartbeat cannot record it as a pin.
+# the rebase of an unpushed heartbeat cannot commit it.
 #
 # Worker mode (PROTOCOL 8, "Workers"): with MESH_WORKERS_DIR set (the
 # poller's workers folder, one subfolder per running task) and
@@ -64,11 +64,12 @@
 #        4 + "STALE_PRODUCT\n<bus> <prod>" -> BUS_LAYOUT > product LAYOUT_VERSION
 #        5 + "IDLE"                     -> no work within MAX_WAIT_SEC; re-park
 #
-# Submodules are read from .gitmodules. Each one not under spaces/ is updated
-# as before. Pin mode (default): the update realizes the recorded pin.
-# Developer mode (MESH_PRODUCT_TRACK=tip): it adds --remote to track the tip.
-# A memory space (spaces/*, product/spec/memory-spaces.md §4.2) is updated only
-# once this node has initialized it (<path>/.git exists), always with
+# Submodules are read from .gitmodules. Each one not under spaces/ (product,
+# swe-pod) goes on main at origin's tip through mesh-follow-main.sh, which
+# leaves a checkout with work it could lose as it is; the bus's gitlink for it
+# is bookkeeping, never read. MESH_PRODUCT_TRACK is ignored. A memory space
+# (spaces/*, product/spec/memory-spaces.md §4.2) is updated only once this
+# node has initialized it (<path>/.git exists), always with
 # --remote --merge so it follows the space's branch tip. The scanner never
 # initializes a space: mesh-load or the poller clones it on first need.
 #
@@ -253,14 +254,10 @@ while :; do
       spaces/*)  # initialized space: follow its branch tip, keep local commits
         git -C "$REPO" submodule update --remote --merge --quiet -- "$p" \
           </dev/null 2>/dev/null || true ;;
-      *)  # pin mode by default; --remote only when MESH_PRODUCT_TRACK=tip
-        if [ "${MESH_PRODUCT_TRACK:-}" = tip ]; then
-          git -C "$REPO" submodule update --init --remote --recursive --quiet \
-            -- "$p" </dev/null 2>/dev/null || true
-        else
-          git -C "$REPO" submodule update --init --recursive --quiet -- "$p" \
-            </dev/null 2>/dev/null || true
-        fi ;;
+      *)  # a code submodule: on main at origin's tip; its stderr is dropped
+        # here, and check-ready.sh names one left detached or behind
+        bash "$SCAN_DIR/mesh-follow-main.sh" "$REPO" "$p" \
+          </dev/null >/dev/null 2>&1 || true ;;
     esac
   done <<EOF
 $(update_paths)

@@ -3,8 +3,8 @@
 For the human operator who drives the mesh. The normal seat is a **terminal** —
 a Claude Code session on a workstation with the bus cloned locally: the
 `mesh-post` / `mesh-check` / `mesh-ref` skills are wired in, the ledger is
-right there to `grep` and `less`, and maintenance (pin bumps, node repair) is
-in reach when you need it. The same model also works from a **phone** (a Claude
+right there to `grep` and `less`, and maintenance (product pushes, node
+repair) is in reach when you need it. The same model also works from a **phone** (a Claude
 chat interface or a lightweight terminal); section 9 covers what changes there.
 
 Either way the interaction model is identical, and it is the whole manual: you
@@ -242,9 +242,9 @@ restart of that node, after which its poller resumes and re-claims queued work.
 
 **Maintenance actions (terminal).** Some fixes are maintenance, not steering —
 do them in a workstation session with the bus cloned:
-- **Bump the submodule pin** to ship a product update mesh-wide (one bus commit
-  that repoints `product/`; nodes pick it up on their next pull +
-  `submodule update`).
+- **Push to product `main`** to ship a product update mesh-wide: nodes follow
+  `main`, so each picks it up at its next scan. The bus's gitlink for
+  `product/` is bookkeeping; no bus commit is needed.
 - **Re-install or restart a dead node**, repair its credentials env, or clear a
   wedged git state.
 - Do any direct git surgery on the bus.
@@ -348,8 +348,8 @@ how each one writes the bus:
 Conventions for any phone seat, chosen not forced:
 
 - **Prefer steering.** Post tasks, check status, read results, ping nodes —
-  everything in sections 0–7. Leave git surgery, pin bumps, and `product/`
-  edits to a workstation session: a cloud session has **no local PreToolUse
+  everything in sections 0–7. Leave git surgery, product pushes, and
+  `product/` edits to a workstation session: a cloud session has **no local PreToolUse
   git gate**, so the operator write-set (`guidance/operator-interface.md`) is
   the only guardrail — the reason to hold the discipline is that nothing else
   will.
@@ -481,17 +481,16 @@ is yours: creating the repos, publishing to them, the bus commit and push.
 `install/check-ready.sh` checks each node before and after.
 
 Run both tools from a checkout of this product version, written `/abs/agent-mesh`
-below: the bus's `product/` once its pin is at this version, or else a clone of
+below: the bus's `product/` once it is at this version, or else a clone of
 agent-mesh at it. The split tool needs bash 3.2 or later, git and Git LFS, and
 for `split` git-filter-repo; it reads `templates/spaces/` beside it, so it runs
 from a checkout. The readiness check is POSIX `sh`, needs only git and
 `/usr/bin/python3`, and runs as a lone file too. Neither prints a credential:
 each URL is shown without its user info.
 
-**1. Before you start.** A node in developer mode (`MESH_PRODUCT_TRACK=tip`)
-runs the tip of product `main`. Stop its poller (`/mesh-off`) before this
-product version reaches `main`, since it expects a split bus. An adopter node
-runs the bus's pin, which moves only at step 11.
+**1. Before you start.** Every node runs the tip of product `main`. Stop each
+node's poller (`/mesh-off`) before this product version reaches `main`, since
+it expects a split bus.
 
 **2. Create three empty private repos** on your git host, named by the naming
 rule (section 10): `<owner>-core`, `<owner>-lore` and `agent-mesh-<mesh>-tmp`.
@@ -517,7 +516,8 @@ read-only: it writes only in a temp folder it deletes, and its write probes are
 ```
 OK <class> <item> <detail>
 MISSING <class> <item> <detail>: <operator step>
-INFO <class> <item> <detail>
+WARN <class> <item> <detail>: <operator step>       not counted
+INFO <class> <item> <detail>                        not counted
 READY <class>                       last line; exit 0
 NOT READY <class>: <n> missing      last line; exit 1
 ```
@@ -529,7 +529,8 @@ bus's origin, each code submodule and the core, lore and scratch URLs;
 `write <url>` for the bus and scratch on every node, and for core and lore on a
 node whose `AGENT_ROLES` holds `librarian`; `gate <path> push` (the installed
 git gate allows a push in `spaces/core`, `spaces/lore` and `spaces/tmp`);
-`submodule <path>` (each code submodule at the bus's pin, with no change);
+`submodule <path>` (each code submodule on `main` with no change; a `WARN`
+when it is detached or behind its fetched `origin/main`);
 `leftovers` (no untracked or ignored file under `memory/` or `agent-tmp/`
 before the split; on a `--migrating` node only an `INFO` count); `agent
 swe-<role>` (the seven SWE Pod role definitions resolve in the Claude Code
@@ -731,16 +732,9 @@ lines and changes nothing.
 
 **11. Commit and push**, on your word. Review the staged change first
 (`git -C /abs/bus diff --cached --stat --ignore-submodules=none`, since
-`ignore = all` hides the gitlinks), then run the `RUN` commit line. Move the
-product pin to this product version in a commit of its own, so adopter nodes
-get the new product with the mount:
-
-```sh
-git -C /abs/bus update-index --cacheinfo 160000,<product sha>,product
-git -C /abs/bus commit -m "Pin product at <sha7>"
-```
-
-Then run the `RUN` push line. Run no sync tool push of the bus until every
+`ignore = all` hides the gitlinks), then run the `RUN` commit line, then the
+`RUN` push line. Nodes get the new product from product `main`, not from the
+bus. Run no sync tool push of the bus until every
 node has changed over.
 
 **12. Each node's change-over.** At each other node, with its poller stopped:
@@ -840,10 +834,11 @@ The config here is the node's Claude Code config folder:
   `class:<class>` is claimed by one node of that class.
 - **Claim (accept-as-claim)** — how competing holders of a role avoid double-running
   a task: the first to write an `accepted` status and push owns it; the others yield.
-- **Product** — the shipped code, living in a `product/` git **submodule**
-  pinned to a tagged commit of the `agent-mesh` product repo.
-- **Submodule pin** — the exact product commit the bus points at. Bumping it in
-  one bus commit rolls a product update out to the whole mesh.
+- **Product** — the shipped code, living in a `product/` git **submodule** of
+  the bus that every node keeps on `main` at origin's tip.
+- **Gitlink** — the commit the bus records for a submodule. For a code
+  submodule it is bookkeeping, never read: nodes follow `main`, so a push to
+  product `main` rolls an update out to the whole mesh.
 - **Library** — durable shared knowledge in the core space (categories
   `notes`, `refs`, `workflows`, `runs`) and the personal lore space (`lore`),
   curated by the holder of the `librarian` role. `runs` is the durable audit
@@ -871,5 +866,5 @@ coordination state yourself. The normal seat is a terminal session with the
 `mesh-post` / `mesh-check` skills; a phone works for steering. Work is addressed
 to a role; any holder claims it. States mean accepted (alive/ack), running,
 done, failed, or blocked (often missing credential NAMES, not values). Never
-paste secrets, keep big results as pointers, and do maintenance (pin bumps,
-dead-node repairs) from a terminal.
+paste secrets, keep big results as pointers, and do maintenance (product
+pushes, dead-node repairs) from a terminal.

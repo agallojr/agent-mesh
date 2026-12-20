@@ -10,7 +10,7 @@ The mesh is driven in ***natural language*** - "post to role build: run the nigh
 
 An idle node costs almost nothing: its poller parks on a shell loop that spends zero inference tokens until there is work to claim.
 
-This repo, agent-mesh itself, is the product - protocol, skills, git gate, templates and installer - and it is public. Your mesh is an additional private bus repo that pins a product commit as its `product/` submodule, so every node runs byte-identical code, and a mesh-wide upgrade is one pin bump. Project Spaces are also initially private to the user. 
+This repo, agent-mesh itself, is the product - protocol, skills, git gate, templates and installer - and it is public. Your mesh is an additional private bus repo that mounts the product as its `product/` submodule; every node keeps it on `main` at origin's tip, so a push to product `main` is a mesh-wide upgrade. Project Spaces are also initially private to the user.
 
 Agent Mesh is similar to but not quite the same as other multi-agent frameworks ([`docs/positioning.md`](docs/positioning.md)). It was written for self, offered as-is, and fully expected to be superseded by something else and better, and soon.
 

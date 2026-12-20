@@ -39,7 +39,7 @@ cat ~/.agent-identity.env
 
 Extract `AGENT_ID`, `AGENT_NAME`, `AGENT_CONTEXT`, `POLL_INTERVAL_SEC`,
 the optional `MESH_HEARTBEAT_SEC` (default 900), `AGENT_ROLES` (comma-separated), `REPO_PATH`, and the optional
-`MESH_PRODUCT_TRACK`, `MESH_POLLER_MODEL`, `MESH_EXECUTOR_MODEL`,
+`MESH_POLLER_MODEL`, `MESH_EXECUTOR_MODEL`,
 `MESH_MAX_WORKERS` and `MESH_PYTHON`. `MESH_PYTHON` is the interpreter
 `mesh-commit.sh` runs the git gate check under (set where `/usr/bin/python3`
 is older than 3.7, as on RHEL 8); the hooks in `~/.claude/settings.json` must
@@ -180,9 +180,8 @@ your operating rules for every task this session: autonomy posture, git
 literal-path discipline, single-writer rules, credential-name-only handling, and
 coding conventions. Load them now, before self-registration, so the rules govern
 everything that follows. (`git pull` in the next step keeps this file
-byte-identical across all nodes; a fresh clone may need `git -C /abs/repo
-submodule update --init --recursive -- product` first so `product/` — which the
-chain imports from — is present, and core cloned, which holds the overlay;
+byte-identical across all nodes; a fresh clone needs `product/` — which the
+chain imports from — present, and core cloned, which holds the overlay;
 `install/install.sh` does both.)
 
 ## Step 4 — sync and self-register
@@ -192,16 +191,13 @@ Using the LITERAL repo path (substitute the real value of `REPO_PATH`):
 1. `git -C /abs/repo pull --rebase`, then the same submodule updates the
    scanner makes each cycle (`mesh-scan-loop.sh`), one call per path that
    `.gitmodules` lists:
-   - **A code submodule** (any path outside `spaces/`): for the product,
-     `git -C /abs/repo submodule update --init --recursive -- product`, and the
-     same with its own path for each other code submodule (adopter mode, the
-     default: realize the commit the bus records — nodes ride the recorded pin,
-     they do not chase product `main`). In **developer mode** only — when
-     `MESH_PRODUCT_TRACK=tip` is set in `~/.agent-identity.env` — add `--remote`
-     (`git -C /abs/repo submodule update --init --remote --recursive -- product`)
-     to track the tip of `submodule.<name>.branch` (`main`). The explicit
-     update, not a clone-time `--recurse` flag, is what guarantees the product
-     tree is present.
+   - **A code submodule** (any path outside `spaces/`): nodes follow `main`.
+     `bash /abs/repo/product/skills/mesh-on/mesh-follow-main.sh /abs/repo
+     product`, and the same with its own path for each other code submodule
+     (`swe-pod`), puts it on `main` at origin's tip: it initializes one not
+     yet cloned, fast-forwards `main`, moves a clean detached HEAD onto `main`,
+     and leaves a checkout with work it could lose where it is, with one line
+     on stderr. The bus's gitlink is bookkeeping; nothing reads it.
    - **A memory space this node has cloned** (`spaces/<x>`, its folder holding
      a `.git`): follow the tip of the space's `main` and stay on `main`, with
      `git -C /abs/repo submodule update --remote --merge -- spaces/core`,
@@ -357,14 +353,6 @@ The scanner runs on macOS and Linux (bash 3.2+, no external `timeout`).
 Pass `MESH_HEARTBEAT_SEC` (from the identity file; 900 when unset) to the
 poller the same way: it goes on the scanner command line, which reads it from
 its environment.
-
-Pass `MESH_PRODUCT_TRACK` through to the poller so it reaches the scanner. You
-sourced `~/.agent-identity.env`, so the value (if any) is in your environment;
-absent it, the node is in **pin mode** (adopter, the default). The poller must
-put the value on the scanner command line explicitly, e.g.
-`MESH_PRODUCT_TRACK=tip «SKILL_DIR»/mesh-scan-loop.sh ...` (developer mode) or a
-plain invocation (pin mode). The poller prompt covers this; make sure the poller
-knows whether this node sets `MESH_PRODUCT_TRACK=tip`.
 
 The scanner also exits on **layout drift**, and the poller handles it (see the
 poller prompt): `UPGRADE` (exit 3) when the bus layout is behind the product's

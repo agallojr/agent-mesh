@@ -17,7 +17,7 @@ unit_setup() {
   export HOME="$T/home"
   export XDG_CONFIG_HOME="$HOME/.config"
   export CLAUDE_CONFIG_DIR="$HOME/.claude"
-  unset CLAUDE_CODE_CONFIG_DIR MESH_PRODUCT_TRACK MESH_MAX_WAIT_SEC
+  unset CLAUDE_CODE_CONFIG_DIR MESH_MAX_WAIT_SEC
   export GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=unit GIT_AUTHOR_EMAIL=unit@example.invalid
   export GIT_COMMITTER_NAME=unit GIT_COMMITTER_EMAIL=unit@example.invalid

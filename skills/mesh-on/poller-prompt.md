@@ -68,8 +68,6 @@ them verbatim):
 - `REPO`          = «REPO_PATH»            ← LITERAL absolute repo path
 - `POLL_SEC`      = «POLL_INTERVAL_SEC»
 - `HEARTBEAT_SEC` = «MESH_HEARTBEAT_SEC» (identity env; 900 when unset)
-- `MESH_PRODUCT_TRACK` = «MESH_PRODUCT_TRACK» (from identity env; empty/unset =
-  pin mode, the adopter default; `tip` = developer mode, track product `main`)
 - `EXECUTOR_SPAWN` = «EXECUTOR_SPAWN» (the Agent-call parameter that puts
   every executor you dispatch on its model: `model: <alias>`, or
   `subagent_type: <name>` for a full model id; see "Dispatching an executor")
@@ -267,7 +265,7 @@ until stop (see "Stopping" below):
 
    ```
    MESH_WORKERS_DIR=«WORKERS_DIR» MESH_MAX_WORKERS=«MAX_WORKERS» \
-   MESH_HEARTBEAT_SEC=«MESH_HEARTBEAT_SEC» MESH_PRODUCT_TRACK=«MESH_PRODUCT_TRACK» \
+   MESH_HEARTBEAT_SEC=«MESH_HEARTBEAT_SEC» \
    MESH_CLASS=«AGENT_CONTEXT» \
      «SKILL_DIR»/mesh-scan-loop.sh «REPO» «AGENT_ROLES» «AGENT_ID» «POLL_SEC»
    ```
@@ -282,19 +280,17 @@ until stop (see "Stopping" below):
    each worker's end. Pass `MESH_HEARTBEAT_SEC` on the command line as shown
    (the scanner reads the heartbeat interval from it; omit it or give 900 when
    unset).
-   Pass `MESH_PRODUCT_TRACK` on the command line as shown; the scanner reads it to
-   choose pin mode vs tip mode. If «MESH_PRODUCT_TRACK» is empty, just omit the
-   prefix (plain invocation = pin mode). `«SKILL_DIR»` is the directory this
-   prompt lives in (the bus's `product/skills/mesh-on/`); the spawning agent gives
-   you its literal path. The script pulls the repo: `pull --rebase`, then one
-   `submodule update` per submodule that `.gitmodules` lists, all read-only and
-   ungated. Each submodule not under `spaces/` gets `--init --recursive`: in
-   **pin mode** it realizes the commit the bus records; in **tip mode**
-   (`MESH_PRODUCT_TRACK=tip`) it adds `--remote` to track
-   `submodule.<name>.branch`. Each memory space under `spaces/` that this node
-   has already cloned gets `--remote --merge`, so it follows the tip of its
-   branch. A space not yet cloned is left alone; you clone it only when a task
-   needs it (step 4b2). `MESH_SCAN_LIST=1 «SKILL_DIR»/mesh-scan-loop.sh «REPO»`
+   `«SKILL_DIR»` is the directory this prompt lives in (the bus's
+   `product/skills/mesh-on/`); the spawning agent gives you its literal path.
+   The script pulls the repo: `pull --rebase`, then one update per submodule
+   that `.gitmodules` lists, all read-only and ungated. Each submodule not
+   under `spaces/` goes on `main` at origin's tip through
+   `mesh-follow-main.sh`: nodes follow `main`, the bus's gitlink is
+   bookkeeping, and a checkout with work it could lose stays where it is. Each
+   memory space under `spaces/` that this node has already cloned gets
+   `submodule update --remote --merge`, so it follows the tip of its branch.
+   A space not yet cloned is left alone; you clone it only when a task needs
+   it (step 4b2). `MESH_SCAN_LIST=1 «SKILL_DIR»/mesh-scan-loop.sh «REPO»`
    prints the paths a cycle updates, one per line, and exits 0 before any pull.
    The script then scans every `«REPO»/tasks/roles/<role>/*.md` for
    your roles (never a `swe.*` queue: the scanner drops pod roles as
@@ -1017,8 +1013,8 @@ checkout cannot complete the upgrade.
 **On `STALE_PRODUCT` (exit 4, `<bus> <prod>`):** the bus layout is AHEAD of this
 product checkout — this node's `product/` is older than the bus expects. Do NOT
 guess forward and do NOT downgrade the bus. Report that this checkout's product is
-too old for this bus (the operator advances the pin, or the node syncs to a newer
-product) and END.
+too old for this bus (its product checkout is off `main` or behind
+`origin/main`, which `install/check-ready.sh` names) and END.
 
 ## Stopping
 

@@ -69,7 +69,7 @@ construction, not resolved after the fact.
 | new files under `outbox/<your-id>/` | anything under another agent's outbox |
 | new files under `tasks/roles/<role>/` and `tasks/<other-id>/` (to send work, including a `library.submit` into `tasks/roles/librarian/`) | files in your own inbox `tasks/<your-id>/` |
 | — | `spaces/core/**` and `spaces/lore/**` unless you hold the `librarian` role |
-| `_archive/**` only if you hold the `archiver` role | the `product/` gitlink and `.gitmodules` (operator only — never touch the product pin) |
+| `_archive/**` only if you hold the `archiver` role | the `product/` gitlink and `.gitmodules` (operator only; nodes follow product `main`, and the gitlink is bookkeeping) |
 | inside `spaces/<path>/` only as that space's librarian (below), in the space's own repo; and in a `librarian: none` scratch space (`spaces/tmp`), as any agent of the mesh through `mesh-scratch`, never as an executor | `spaces.yaml` and the `spaces/` gitlinks (operator only); any space that has a librarian you are not |
 
 Who writes each space of the library and scratch:
@@ -83,8 +83,8 @@ Who writes each space of the library and scratch:
 
 You may post work to any role queue (`tasks/roles/<role>/`) or to another node's
 direct inbox — node-to-node addressing is supported; there is no hub to route
-through. The `product/` submodule and `.gitmodules` are read-only to a node: only
-the operator bumps the product pin, in a dedicated bus commit. With `* -merge` set
+through. The `product/` gitlink and `.gitmodules` are read-only to a node: only
+the operator's sync tooling moves the gitlink, as bookkeeping. With `* -merge` set
 on the bus, a stray write there would be an unmergeable conflict, so leave them
 alone entirely.
 
@@ -96,13 +96,13 @@ The `mesh-on` poller drives this; each git step uses the literal repo path.
    `skills/mesh-on/mesh-scan-loop.sh` (portable bash 3.2+, macOS and Linux) as ONE
    synchronous call and block on it — never as a background call, which is not
    guaranteed to survive the end of a turn and silently takes the node off the
-   mesh. It loops internally — `pull --rebase`, then one `submodule update` per
-   submodule in `.gitmodules` (all read-only, ungated): `--init --recursive` for
-   each one not under `spaces/` (**pin mode** is the default — realize the
-   commit the bus records — and only `MESH_PRODUCT_TRACK=tip` adds `--remote`
-   to track `main`, for the maintainer's own mesh), and `--remote --merge` for
-   each memory space under `spaces/` that this node has already cloned, so it
-   follows the space's tip. The scanner never clones a space; that happens on
+   mesh. It loops internally — `pull --rebase`, then one update per submodule
+   in `.gitmodules` (all read-only, ungated): each one not under `spaces/` goes
+   on `main` at origin's tip through `mesh-follow-main.sh` (nodes follow `main`;
+   the bus's gitlink is bookkeeping, and a checkout with work it could lose stays
+   where it is), and each memory space under `spaces/` that this node has
+   already cloned gets `submodule update --remote --merge`, so it follows the
+   space's tip. The scanner never clones a space; that happens on
    first need (step 4). `MESH_SCAN_LIST=1` with the repo path prints the paths
    a cycle updates and exits before any pull. Then it scans
    `tasks/roles/<role>/` for each of your node roles, your class queue

@@ -118,7 +118,7 @@ minting a duplicate.
    spelling, prefer the canonical token over a listed alias, and resolve org/geo
    values through that file's tables so `ORNL`/`Oak Ridge` land on one token. Add a
    new org/geo/topic to `TAGS.md` when the source introduces one not yet listed
-   (it is data, not product — no pin bump). Omit a facet when it does not apply.
+   (it is data, not product code). Omit a facet when it does not apply.
    **`geo:` by org type** — attach `geo:` (the org's research-site location) per
    the org's kind, not per the ref: tag geo for a **university, national-lab,
    government research center, or institute** (its campus/site, e.g.

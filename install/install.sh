@@ -10,12 +10,12 @@
 # a readiness check. Rerun it at any time; every step is idempotent.
 #
 # Bash 3.2 or later, BSD or GNU tools.
-MESH_INSTALLER=2   # pinned-installer marker; join mode hands off to it
+MESH_INSTALLER=2   # installer marker; join mode hands off to the bus's
 set -euo pipefail
 
 ORIG_ARGS=("$@")
 BUS_URL=""; BUS_PATH=""; ROLES=""; TOKEN="${MESH_GIT_TOKEN:-}"
-NAME=""; CONTEXT=""; MESH=""; OWNER=""; PRODUCT_URL=""; PRODUCT_TAG=""
+NAME=""; CONTEXT=""; MESH=""; OWNER=""; PRODUCT_URL=""
 CORE_URL=""; LORE_URL=""; TMP_URL=""
 SWE_POD_URL="https://github.com/agallojr/swe-pod"
 YES=no; PINNED=no; CHECK=yes; MODE=join
@@ -49,8 +49,7 @@ New mesh only:
   --core-url URL      core space repo  (default: <owner>-core beside the bus)
   --lore-url URL      lore space repo  (default: <owner>-lore beside the bus)
   --tmp-url URL       scratch repo     (default: agent-mesh-<mesh>-tmp)
-  --product-url URL   product to pin   (default: this clone's origin)
-  --product-tag TAG   pin a product tag instead of main
+  --product-url URL   product to mount (default: this clone's origin)
   --swe-pod-url URL   SWE Pod to mount (default: github.com/agallojr/swe-pod)
 EOF
 }
@@ -69,10 +68,9 @@ while [ $# -gt 0 ]; do
     --lore-url) LORE_URL="$2"; shift 2 ;;
     --tmp-url) TMP_URL="$2"; shift 2 ;;
     --product-url) PRODUCT_URL="$2"; shift 2 ;;
-    --product-tag) PRODUCT_TAG="$2"; shift 2 ;;
     --swe-pod-url) SWE_POD_URL="$2"; shift 2 ;;
     --yes|-y) YES=yes; shift ;;
-    --pinned) PINNED=yes; shift ;;       # internal: set on the hand-off
+    --pinned) PINNED=yes; shift ;;       # internal: set on the hand-off (old name)
     --no-check) CHECK=no; shift ;;       # internal: skip the final check
     -h|--help) usage; exit 0 ;;
     *) echo "error: unknown argument: $1" >&2; usage >&2; exit 2 ;;
@@ -213,8 +211,8 @@ new_mesh() {
   printf '  %-8s %-7s %s\n' bus "$bus_state" "$BUS_URL" \
     core "$cs" "$CORE_URL" lore "$lst" "$LORE_URL" scratch "$ts" "$TMP_URL"
   printf '  missing repos are created private, empty ones are seeded and\n'
-  printf '  pushed, existing ones are mounted as they are. Product %s%s,\n' \
-    "$PRODUCT_URL" "${PRODUCT_TAG:+ at $PRODUCT_TAG}"
+  printf '  pushed, existing ones are mounted as they are. Product %s,\n' \
+    "$PRODUCT_URL"
   printf '  SWE Pod %s. Bus clone: %s\n' "$SWE_POD_URL" "$BUS_PATH"
   local blocked=no
   [ "$bus_state" = missing ] && { can_create "$BUS_URL" || blocked=yes; }
@@ -247,10 +245,6 @@ new_mesh() {
     cp -R "${PRODUCT_ROOT}/bus-skeleton/." "${BUS_PATH}/"
     git -C "$BUS_PATH" remote add origin "$BUS_URL"
     git -C "$BUS_PATH" submodule add -q -b main "$PRODUCT_URL" product
-    if [ -n "$PRODUCT_TAG" ]; then
-      git -C "${BUS_PATH}/product" fetch -q --tags
-      git -C "${BUS_PATH}/product" checkout -q "$PRODUCT_TAG"
-    fi
     git -C "$BUS_PATH" submodule add -q -b main "$SWE_POD_URL" swe-pod
     git -C "$BUS_PATH" submodule add -q -b main "$CORE_URL" spaces/core
     git -C "$BUS_PATH" submodule add -q -b main "$LORE_URL" spaces/lore
@@ -292,15 +286,18 @@ join_mesh() {
     git clone -q -b main "$BUS_URL" "$BUS_PATH"
     say "cloned the bus: ${BUS_PATH}"
   fi
-  git -C "$BUS_PATH" submodule update -q --init --recursive -- product
-  # Hand off to the installer the bus pins, so every node installs the same
-  # way, unless that pin predates this one-step installer.
-  local pinned="${BUS_PATH}/product/install/install.sh"
-  if [ "$PINNED" = no ] && [ -f "$pinned" ] \
+  # Nodes follow main: product goes on main at origin's tip, whatever
+  # commit the bus records for it.
+  bash "${PRODUCT_ROOT}/skills/mesh-on/mesh-follow-main.sh" "$BUS_PATH" product \
+    || true
+  # Hand off to the bus's own product installer, so every node installs the
+  # same way, unless that one predates this one-step installer.
+  local handoff="${BUS_PATH}/product/install/install.sh"
+  if [ "$PINNED" = no ] && [ -f "$handoff" ] \
      && [ "$(cd "${BUS_PATH}/product" && pwd -P)" != "$PRODUCT_ROOT" ] \
-     && grep -q '^MESH_INSTALLER=' "$pinned"; then
-    say "handing off to the bus's pinned installer"
-    exec bash "$pinned" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"} --path "$BUS_PATH" --pinned
+     && grep -q '^MESH_INSTALLER=' "$handoff"; then
+    say "handing off to the bus's product installer"
+    exec bash "$handoff" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"} --path "$BUS_PATH" --pinned
   fi
 }
 
@@ -316,8 +313,13 @@ setup_node() {
     awk '{print $2}' |
     while read -r p; do
       case "$p" in spaces/*) continue ;; esac
-      git -C "$B" submodule update -q --init --recursive -- "$p"
-      say "code ${p} at $(git -C "$B/$p" rev-parse --short HEAD)"
+      # on main at origin's tip; one with work it could lose stays put
+      if bash "${PRODUCT_ROOT}/skills/mesh-on/mesh-follow-main.sh" "$B" "$p" \
+        </dev/null; then
+        say "code ${p} on main at $(git -C "$B/$p" rev-parse --short HEAD)"
+      else
+        say "code ${p} left at $(git -C "$B/$p" rev-parse --short HEAD 2>/dev/null)"
+      fi
     done
   for x in core lore tmp; do
     [ -e "$B/spaces/$x/.git" ] || git -C "$B" submodule update -q --init -- "spaces/$x"
@@ -327,10 +329,12 @@ setup_node() {
     git -C "$B/spaces/$x" -c pull.rebase=false pull -q --ff-only
     say "space ${x} on main at $(git -C "$B/spaces/$x" rev-parse --short HEAD)"
   done
-  local pm='!f() { git pull "$@"'
-  pm="$pm && git submodule update --init --recursive -- product"
-  pm="$pm && git submodule update --remote --merge"
-  pm="$pm -- spaces/core spaces/lore spaces/tmp; }; f"
+  # pullmesh: pull the bus, put each code submodule on main at origin's tip,
+  # and move each space to its main tip. git runs it from the bus's top.
+  local pm='!f() { git pull "$@" && {'
+  pm="$pm bash product/skills/mesh-on/mesh-follow-main.sh .;"
+  pm="$pm git submodule update --remote --merge"
+  pm="$pm -- spaces/core spaces/lore spaces/tmp; }; }; f"
   git -C "$B" config alias.pullmesh "$pm"
 
   step "Claude Code config in ${CONFIG}"

@@ -19,8 +19,8 @@ must be logged in, or you create the four empty private repos yourself.
 ## What the script does
 
 It looks at the bus repo. **If it has commits, the node joins.** It clones
-the bus (`~/agent-mesh-<mesh>` by default), realizes the recorded product pin,
-and hands off to the installer at that pin, so every node installs the same
+the bus (`~/agent-mesh-<mesh>` by default), puts the product on `main` at
+origin's tip, and hands off to that installer, so every node installs the same
 way. **If the bus is empty or missing, it starts a new mesh.** It prints a plan
 and asks once (`--yes` skips the question). Then it creates the missing repos
 with `gh`, seeds each empty space from `templates/spaces/` and pushes it,
@@ -38,8 +38,8 @@ mounted as they are, so a new mesh can reuse your core and lore.
 Then, on either path, it sets up the node. Each step leaves alone what is
 already right, so a rerun repairs or updates a node:
 
-- **Submodules.** It inits every code submodule at its pin, and clones core,
-  lore and scratch on `main`. Project spaces are left for `mesh-load`. It
+- **Submodules.** It puts every code submodule on `main` at origin's tip,
+  and clones core, lore and scratch on `main`. Project spaces are left for `mesh-load`. It
   also adds the `git pullmesh` alias (below).
 - **Claude Code config**, in `$CLAUDE_CONFIG_DIR` or `~/.claude`. It links
   `hooks/git-gate.py` and adds the bus path to `mesh-git-allowlist.txt`. It
@@ -86,14 +86,14 @@ name the node lacks is set `blocked` with that name. To grant or rotate a
 credential, edit the file on the node, then `/mesh-off` and `/mesh-on`. The
 git token from `--token` is not kept here: it goes to git's credential helper.
 
-## Pins and upgrades
+## Following main and upgrades
 
-A node rides the product commit the bus records: `git -C <bus> pullmesh`
-pulls the bus, realizes that pin, and moves each space to its `main` tip. It
-never chases product `main`, so one bad push to the product cannot break a
-fleet. A mesh-wide upgrade is one pin bump in the bus. Developer mode, for
-the product maintainer's mesh only: `MESH_PRODUCT_TRACK=tip` in the identity
-file makes the poller track product `main`.
+Nodes follow `main`. Each poller scan, and `git -C <bus> pullmesh` by hand,
+fast-forwards every code submodule (product, SWE Pod) to origin's `main` and
+moves each space to its `main` tip. A checkout with work it could lose
+(detached with changes, on another branch, diverged) is left as it is. The
+bus's gitlinks for the code submodules are bookkeeping; nothing reads them. A
+push to product `main` reaches every node at its next scan, a bad one too.
 
 The bus states its layout in `BUS_LAYOUT`. The product states the layout it
 expects in `spec/LAYOUT_VERSION`. When the bus is behind, the poller applies

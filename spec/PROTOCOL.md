@@ -89,8 +89,8 @@ posts task requests and queries into role queues and reads results from the ledg
 
 The repo nodes clone is the **bus**, named `agent-mesh-<mesh>` for the one mesh
 it coordinates (§3.4). It holds coordination state, mesh configuration and
-mounts, and no stored knowledge. Product code is linked in as a pinned
-submodule at `product/`. The library and the agents' scratch live in three
+mounts, and no stored knowledge. Product code is linked in as a submodule at
+`product/`, which every node keeps on `main` at origin's tip (§3.3). The library and the agents' scratch live in three
 memory spaces, each its own repo, mounted as submodules under `spaces/`: core
 (`spaces/core/`), personal lore (`spaces/lore/`) and scratch (`spaces/tmp/`)
 (§7, `spec/memory-spaces.md`). Seven compatibility links keep the paths of the
@@ -145,10 +145,10 @@ BUS ROOT (agent-mesh-<mesh>) — coordination state, mesh configuration, mounts
 /BUS_LAYOUT                    layout stamp (integer); writer: operator or the
                                upgrading agent (see §3.3)
 /_archive/YYYY-MM/             swept messages and terminal status; writer: `archiver`
-/.gitmodules, /product (gitlink)  the product pin and the space mounts; writer:
-                               operator only
+/.gitmodules, /product (gitlink)  the code and space mounts; writer: operator
+                               only (a code gitlink is bookkeeping, §3.3)
 
-PRODUCT SUBMODULE (agent-mesh @ recorded pin) — nodes ride the recorded pin
+PRODUCT SUBMODULE (agent-mesh) — every node keeps it on main at origin's tip
 /product/spec/PROTOCOL.md      this document
 /product/spec/LAYOUT_VERSION   the bus layout this product version expects (§3.3)
 /product/guidance/             best-practices.base.md, agent-operating.md,
@@ -248,16 +248,17 @@ common case: proceed at zero cost. Bus **behind**: apply `upgrades/to-<bus+1>.md
 resumes. The whole upgrade is agent-driven and invisible to the operator.
 
 Bus **ahead** of the product checkout means this product is too old for this bus:
-**stop and report, never guess forward.** Because nodes ride the recorded pin
-(below), an upgrade reaches a node only when the operator — or the upgrade flow
-itself — advances the pin, so one bad push to product `main` cannot break a fleet.
+**stop and report, never guess forward.**
 
-**Pin modes.** Adopter mode (the default): `submodule update` *without* `--remote`;
-a node runs exactly the product commit the bus records. Developer mode (the product
-maintainer's own mesh, opt-in via `MESH_PRODUCT_TRACK=tip` in the node's identity
-env): the poller tracks product `main` tip with `--remote`, and the maintainer's
-chained-pin tooling advances the recorded pin at each checkpoint. The two modes
-differ only in how often the pin moves.
+**Nodes follow main.** Every node keeps each code submodule of the bus (`product`,
+`swe-pod`, any path outside `spaces/`) on branch `main` at origin's tip:
+`skills/mesh-on/mesh-follow-main.sh` moves it at each scan, by fast-forward only,
+and leaves where it is a checkout with work it could lose (detached with changes,
+on another branch, or diverged). The bus still records a gitlink for each, as git
+submodules do, but nothing reads it: the operator's sync tooling moves it to
+`origin/main` as bookkeeping. There is no pin mode: `MESH_PRODUCT_TRACK`, where
+a node still sets it, is ignored. The trade-off: a bad push to product `main`
+reaches every node at its next scan.
 
 **Layout 1 and the memory split.** The split of the library and scratch into
 spaces (memory-spaces §9 step 3) leaves the layout at 1: `BUS_LAYOUT` and
@@ -1352,9 +1353,10 @@ boot (mesh-on, main session):
   git -C /abs/repo pull --rebase
   then, as the scanner does each cycle, one call per .gitmodules path:
     a code submodule (outside spaces/, e.g. product):
-      git -C /abs/repo submodule update --init --recursive -- <path>
-                                         (realize the recorded pin; developer
-                                         mode adds --remote)
+      skills/mesh-on/mesh-follow-main.sh /abs/repo <path>
+                                         (on main at origin's tip, by
+                                         fast-forward; work it could lose
+                                         stays where it is, §3.3)
     a space this node has cloned (spaces/<x> holds a .git):
       git -C /abs/repo submodule update --remote --merge -- spaces/<x>
                                          (follow the tip of its main, staying
@@ -1381,9 +1383,9 @@ loop (poller subagent):
      (NODE_ROLES: the AGENT_ROLES list as mesh-roles.sh gives it, every
      pod role dropped, §2)
      the script loops internally -- pull --rebase, then the boot block's
-     per-path submodule updates (a code submodule --init --recursive, with
-     --remote only in developer mode; a cloned space --remote --merge; a
-     product bump on the bus takes effect here), scan
+     per-path submodule updates (a code submodule onto main at origin's
+     tip; a cloned space --remote --merge; a push to product main takes
+     effect here), scan
      tasks/roles/<role>/ for each node role, the class queue
      tasks/classes/<AGENT_CONTEXT>/, and the inbox tasks/<AGENT_ID>/,
      when last_poll is HEARTBEAT_SEC old, rewrite and push it in
@@ -1465,12 +1467,12 @@ Scripts that do their own git (`mesh-post.sh`, `email_monitor.py`) stage and
 commit only the files they wrote, by pathspec, the same way.
 
 Never stage the bus whole (a stage-all `git add`): in the bus it records each
-submodule's current checkout as its pin, and the `ignore = all` the bus sets on
-its submodules hides that from `git status` and `git show --stat`. Check a pin
-directly (`git -C /abs/repo rev-parse HEAD:<submodule>`), never through status.
-The operator's own commits that record a pin or a mount on purpose (the
-installer's first bus commit, `mesh-load`'s mount, a pin bump) are outside this
-rule.
+submodule's current checkout as its gitlink, and the `ignore = all` the bus sets
+on its submodules hides that from `git status` and `git show --stat`. Check a
+gitlink directly (`git -C /abs/repo rev-parse HEAD:<submodule>`), never through
+status. The operator's own commits that record a gitlink or a mount on purpose
+(the installer's first bus commit, `mesh-load`'s mount, the sync tooling's
+gitlink bookkeeping) are outside this rule.
 
 **Push conflict handling.** `mesh-commit.sh` retries a rejected push itself. If
 it still prints `PUSH FAILED`, the commit stays local and the next push from

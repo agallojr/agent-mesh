@@ -62,9 +62,10 @@ convention.
 ## Node checklist to launch (including an extra test agent)
 
 1. Clone the **bus** (`agent-mesh-<mesh>`); note its absolute path as `REPO_PATH`.
-   Then realize the pinned code and clone the three spaces by path, as
-   `install/install.sh` does: `git -C "$REPO_PATH" submodule update --init
-   --recursive -- product` (and each other code submodule), then
+   Then put every code submodule on `main` at origin's tip and clone the three
+   spaces by path, as `install/install.sh` does: `bash
+   <product>/skills/mesh-on/mesh-follow-main.sh "$REPO_PATH"`, with `<product>`
+   any checkout of the product (the bus's `product/` is empty until then), then
    `git -C "$REPO_PATH" submodule update --init -- spaces/core spaces/lore
    spaces/tmp` and `checkout main` in each of the three spaces. Never a bare
    `submodule update --init --recursive`: it clones every project space and

@@ -11,6 +11,7 @@
 #
 #   OK <class> <item> <detail>
 #   MISSING <class> <item> <detail>: <operator step>
+#   WARN <class> <item> <detail>: <operator step> not counted
 #   INFO <class> <item> <detail>                  not counted
 #   READY <class>                                 exit 0
 #   NOT READY <class>: <n> missing                exit 1
@@ -118,7 +119,6 @@ case $CLASS in
 esac
 ROLES=$(ident AGENT_ROLES)
 [ -n "$ROLES" ] || ROLES=$(ident AGENT_ROLE)
-TRACK=$(ident MESH_PRODUCT_TRACK)
 
 BUS=$(cd "$BUS_ARG" 2>/dev/null && pwd) || die "--bus is not a folder"
 BUS_REAL=$(cd "$BUS" && pwd -P)
@@ -173,6 +173,7 @@ emit() {  # emit <line>: print it, bus, config and home paths hidden
 }
 ok() { emit "OK $CLASS $1"; }
 missing() { emit "MISSING $CLASS $1"; }
+warn() { emit "WARN $CLASS $1"; }
 info() { emit "INFO $CLASS $1"; }
 
 finish() {
@@ -758,7 +759,7 @@ def lore_catalog():
                 % (label(split_words(command, env) or [command]), LORE))
             return
     say("MISSING", "lore-catalog", "no SessionStart hook prints a catalog "
-        "naming " + LORE, "bring product to the bus's pin, whose "
+        "naming " + LORE, "bring product to origin/main, whose "
         "hooks/lore-recall.py reads " + LORE)
 
 
@@ -783,7 +784,7 @@ def lore_trigger():
         if code != 0:
             say("MISSING", "lore-trigger", "%s hook %s does not run to exit 0"
                 % (event, label(split_words(found[0], env) or [found[0]])),
-                "bring product to the bus's pin, which ships "
+                "bring product to origin/main, which ships "
                 "hooks/lore-trigger.py")
             return
     say("OK", "lore-trigger", "registered for PreToolUse and "
@@ -1034,12 +1035,14 @@ to $_repo"
     fi
 }
 
-item_submodule() {  # item_submodule <name> <path>
+item_submodule() {  # item_submodule <name> <path>: on main, not behind
+    # Nodes follow main: the bus's gitlink is bookkeeping, so the check is
+    # the checkout against its fetched origin/main, never against the gitlink.
     _p=$2
-    _step="discard or move the change in $_p, then update the submodule"
-    _pin=$(git -C "$BUS" rev-parse -q --verify "HEAD:$_p" 2>/dev/null)
-    if [ -z "$_pin" ]; then
-        missing "submodule $_p no pin at the bus's HEAD: $_step"
+    _step="run product/skills/mesh-on/mesh-follow-main.sh . $_p in the bus"
+    if [ -z "$(git -C "$BUS" rev-parse -q --verify "HEAD:$_p" 2>/dev/null)" ]
+    then
+        missing "submodule $_p has no gitlink at the bus's HEAD: pull the bus"
         return
     fi
     if ! is_repo_top "$BUS/$_p"; then
@@ -1047,36 +1050,45 @@ item_submodule() {  # item_submodule <name> <path>
         return
     fi
     _head=$(git -C "$BUS/$_p" rev-parse -q --verify HEAD 2>/dev/null)
-    _where=
-    if [ "$_head" = "$_pin" ]; then
-        _where="at the pin $(short "$_pin")"
-    elif [ "$TRACK" = tip ]; then
-        _br=$(git config -f "$BUS/.gitmodules" --get "submodule.$1.branch" \
-            2>/dev/null)
-        [ "$_br" = . ] && _br=$(git -C "$BUS" symbolic-ref -q --short HEAD)
-        _br=${_br:-main}
-        _tip=$(git -C "$BUS/$_p" rev-parse -q --verify \
-            "refs/remotes/origin/$_br" 2>/dev/null)
-        if [ "$(git -C "$BUS/$_p" symbolic-ref -q HEAD)" = "refs/heads/$_br" ] ||
-            { [ -n "$_tip" ] && [ "$_head" = "$_tip" ]; }; then
-            _where="on $_br at $(short "$_head")"
-        fi
-    fi
-    if [ -z "$_where" ]; then
-        missing "submodule $_p at $(short "$_head"), the pin is \
-$(short "$_pin"): $_step"
+    _br=$(git -C "$BUS/$_p" symbolic-ref -q --short HEAD 2>/dev/null)
+    if [ -n "$_br" ] && [ "$_br" != main ]; then
+        missing "submodule $_p on $_br at $(short "$_head"), not main: check \
+out main in $_p"
         return
     fi
     if ! git -C "$BUS/$_p" status --porcelain --untracked-files=no \
         >"$TMPD/st.out" 2>/dev/null; then
-        missing "submodule $_p status does not run: $_step"
+        missing "submodule $_p git status does not run in it: $_step"
         return
     fi
+    _where="on main at $(short "$_head")"
+    [ -n "$_br" ] || _where="detached at $(short "$_head")"
     _dirty=$(wc -l <"$TMPD/st.out" | tr -d ' ')
     if [ "$_dirty" -gt 0 ]; then
-        missing "submodule $_p $_where, $_dirty changed paths: $_step"
-    else
+        missing "submodule $_p $_where, $_dirty changed paths: discard or \
+move the change in $_p, then $_step"
+        return
+    fi
+    _tip=$(git -C "$BUS/$_p" rev-parse -q --verify \
+        'refs/remotes/origin/main^{commit}' 2>/dev/null)
+    _lag=
+    _fix="$_step (the scanner does it each cycle)"
+    if [ -z "$_tip" ]; then
+        _lag="no fetched origin/main"
+    elif ! git -C "$BUS/$_p" merge-base --is-ancestor "$_tip" HEAD \
+        2>/dev/null; then
+        _n=$(git -C "$BUS/$_p" rev-list --count "HEAD..$_tip" 2>/dev/null)
+        _lag="behind origin/main $(short "$_tip") by ${_n:-some}"
+        if [ -n "$_br" ] && ! git -C "$BUS/$_p" merge-base --is-ancestor HEAD \
+            "$_tip" 2>/dev/null; then
+            _lag="diverged from origin/main $(short "$_tip")"
+            _fix="rebase or merge main onto origin/main in $_p"
+        fi
+    fi
+    if [ -n "$_br" ] && [ -z "$_lag" ]; then
         ok "submodule $_p $_where, clean"
+    else
+        warn "submodule $_p $_where${_lag:+, $_lag}, clean: $_fix"
     fi
 }
 

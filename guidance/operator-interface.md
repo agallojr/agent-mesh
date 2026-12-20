@@ -77,7 +77,7 @@ and it writes the file and pushes. By hand it is:
    hand `git -C <repo> add -- <that one file>`, then
    `git -C <repo> commit -m "<plain-text message>" -- <that one file>`, then
    `git -C <repo> push origin HEAD`. A bare `commit` would also record any
-   submodule pin already staged in the bus.
+   submodule gitlink already staged in the bus.
 
 A node holding that role senses it on its next scan and claims it (accept-as-claim,
 so exactly one runs it even if several hold the role), tracks status, and writes the
