@@ -36,7 +36,7 @@ export MESH_HEARTBEAT_SEC=1
 # the node's own file, the pin unmoved, the staged gitlink still staged.
 base=$(g -C "$BUS_ORIGIN" rev-parse main)
 t0=$(utc_now); SECONDS=0
-out=$(bash "$SCAN" "$BUS" build "$ID" 1 2); rc=$?
+out=$(bash "$SCAN" "$BUS" geworker "$ID" 1 2); rc=$?
 el=$SECONDS; t1=$(utc_now)
 check "idle run prints IDLE and exits 5" eq "$rc:$out" "5:IDLE"
 check "idle run returns by its deadline (2 s, slack 4 s)" test "$el" -le 6
@@ -61,8 +61,8 @@ check "the record is otherwise unchanged" \
 # --- work: the scan that finds work writes its heartbeat, then WORK.
 OTHER="$T/other"
 g clone -q "$BUS_ORIGIN" "$OTHER" 2>/dev/null
-mkdir -p "$OTHER/tasks/roles/build"
-TASK="tasks/roles/build/20261029T1500-0001-unit.md"
+mkdir -p "$OTHER/tasks/roles/geworker"
+TASK="tasks/roles/geworker/20261029T1500-0001-unit.md"
 printf -- '---\nid: 20261029T1500-0001\ntype: task.request\n---\nbody\n' > "$OTHER/$TASK"
 g -C "$OTHER" add "$TASK"
 g -C "$OTHER" commit -q -m "post task"
@@ -70,7 +70,7 @@ g -C "$OTHER" push -q origin main 2>/dev/null
 sed -i.bak 's/^last_poll: .*/last_poll: 2026-01-01T00:00:00Z/' "$BUS/agents/$ID.yaml"
 rm -f "$BUS/agents/$ID.yaml.bak"
 bash "$MC" "$BUS" "reset n1" "agents/$ID.yaml" >/dev/null
-out=$(bash "$SCAN" "$BUS" build "$ID" 1 10); rc=$?
+out=$(bash "$SCAN" "$BUS" geworker "$ID" 1 10); rc=$?
 check "a queued task gives WORK and the path, exit 0" \
   eq "$rc:$out" "0:$(printf 'WORK\n%s' "$BUS/$TASK")"
 check "the scan that found work wrote a heartbeat" \
@@ -85,15 +85,15 @@ g -C "$BUS" remote set-url origin "$T/no-such-origin.git"
 sed -i.bak 's/^last_poll: .*/last_poll: 2026-01-01T00:00:00Z/' "$BUS/agents/$ID.yaml"
 rm -f "$BUS/agents/$ID.yaml.bak"
 SECONDS=0
-out=$(bash "$SCAN" "$BUS" build "$ID" 1 2); rc=$?
+out=$(bash "$SCAN" "$BUS" geworker "$ID" 1 2); rc=$?
 el=$SECONDS
 check "with origin unreachable the scan still ends IDLE, exit 5" eq "$rc:$out" "5:IDLE"
 check "with origin unreachable it returns by its deadline (2 s) plus one heartbeat ($el s)" test "$el" -le 10
 check "with origin unreachable last_poll is still rewritten" \
   test "$(local_lp)" != "2026-01-01T00:00:00Z"
-TASK2="tasks/roles/build/20261029T1501-0002-unit.md"
+TASK2="tasks/roles/geworker/20261029T1501-0002-unit.md"
 printf -- '---\nid: 20261029T1501-0002\ntype: task.request\n---\nbody\n' > "$BUS/$TASK2"
-out=$(bash "$SCAN" "$BUS" build "$ID" 1 5); rc=$?
+out=$(bash "$SCAN" "$BUS" geworker "$ID" 1 5); rc=$?
 check "with origin unreachable work is still found" \
   eq "$rc:$out" "0:$(printf 'WORK\n%s' "$BUS/$TASK2")"
 rm -f "$BUS/$TASK2"
@@ -108,7 +108,7 @@ g -C "$OTHER" add other2.txt
 g -C "$OTHER" commit -q -m "other node two"
 g -C "$OTHER" push -q origin main 2>/dev/null
 base=$(g -C "$BUS_ORIGIN" rev-parse main)
-out=$(bash "$SCAN" "$BUS" build "$ID" 1 2); rc=$?
+out=$(bash "$SCAN" "$BUS" geworker "$ID" 1 2); rc=$?
 check "after origin returns the scan ends IDLE" eq "$rc:$out" "5:IDLE"
 check "the unpushed heartbeats reached origin" \
   eq "$(g -C "$BUS" rev-list --count main..origin/main):$(g -C "$BUS" rev-list --count origin/main..main)" "0:0"
@@ -128,7 +128,7 @@ base=$(g -C "$BUS_ORIGIN" rev-parse main)
 before=$(local_lp)
 touch "$HOME/.mesh-stop"
 sleep 1
-out=$(bash "$SCAN" "$BUS" build "$ID" 1 6); rc=$?
+out=$(bash "$SCAN" "$BUS" geworker "$ID" 1 6); rc=$?
 check "the stop sentinel gives STOP, exit 2" eq "$rc:$out" "2:STOP"
 check "no heartbeat after STOP" \
   eq "$(local_lp):$(g -C "$BUS_ORIGIN" rev-list --count "$base..main")" "$before:0"
@@ -136,10 +136,10 @@ rm -f "$HOME/.mesh-stop"
 
 # --- a node with no record, or an id that is not a plain id, writes nothing.
 base=$(g -C "$BUS_ORIGIN" rev-parse main)
-out=$(bash "$SCAN" "$BUS" build n9 1 1); rc=$?
+out=$(bash "$SCAN" "$BUS" geworker n9 1 1); rc=$?
 check "an unregistered node still scans" eq "$rc:$out" "5:IDLE"
 check "an unregistered node writes no record" test ! -e "$BUS/agents/n9.yaml"
-out=$(bash "$SCAN" "$BUS" build "../agents/n1" 1 1); rc=$?
+out=$(bash "$SCAN" "$BUS" geworker "../agents/n1" 1 1); rc=$?
 check "an id that is not plain writes no heartbeat" \
   eq "$rc:$(g -C "$BUS_ORIGIN" rev-list --count "$base..main")" "5:0"
 
@@ -153,7 +153,7 @@ g -C "$OTHER" push -q origin main 2>/dev/null
 echo '{"agent_id": "n1"}' > "$BUS/status/C1.json"
 g -C "$BUS" add -- status/C1.json
 g -C "$BUS" commit -q -m "n1 claims C1" -- status/C1.json
-out=$(bash "$SCAN" "$BUS" build "$ID" 1 1); rc=$?
+out=$(bash "$SCAN" "$BUS" geworker "$ID" 1 1); rc=$?
 check "with a conflicting local commit the scan still ends IDLE" eq "$rc:$out" "5:IDLE"
 check "the scanner's pull leaves no rebase in progress" \
   test ! -d "$BUS/.git/rebase-merge" -a ! -d "$BUS/.git/rebase-apply"
@@ -166,7 +166,7 @@ g -C "$BUS" fetch -q origin 2>/dev/null
 g -C "$BUS" rebase -q origin/main >/dev/null 2>&1
 check "a hand-started rebase stopped on its conflict" test -d "$BUS/.git/rebase-merge"
 rhead=$(g -C "$BUS" rev-parse HEAD)
-out=$(bash "$SCAN" "$BUS" build "$ID" 1 1); rc=$?
+out=$(bash "$SCAN" "$BUS" geworker "$ID" 1 1); rc=$?
 check "during a rebase by hand the scan still ends IDLE" eq "$rc:$out" "5:IDLE"
 check "the scan leaves the rebase by hand in progress" test -d "$BUS/.git/rebase-merge"
 check "no heartbeat is committed in the middle of it" eq "$(g -C "$BUS" rev-parse HEAD)" "$rhead"

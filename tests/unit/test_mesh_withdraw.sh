@@ -52,7 +52,7 @@ check "NOT YOURS writes nothing" test ! -e "$BUS/status/$A.json" -a "$(g -C "$BU
 
 # --- no status: WITHDRAWN (R8.S1)
 B=$(post "withdraw me")
-out=$(MESH_CLASS=linux-server bash "$SCAN" "$BUS" build n9 1 1 2>&1)
+out=$(MESH_CLASS=linux-server bash "$SCAN" "$BUS" geworker n9 1 1 2>&1)
 check "before: the scanner lists the task" \
   test "$(printf '%s\n' "$out" | grep -c "/tasks/classes/linux-server/$B-")" = 1
 head=$(g -C "$BUS" rev-parse HEAD)
@@ -69,7 +69,7 @@ check "one commit" eq "$(g -C "$BUS" rev-list --count "$head..HEAD")" 1
 check "the commit holds only the status file" eq "$(changed_paths "$BUS" HEAD)" "status/$B.json"
 check "the bus still pins the product at the pin" eq "$(g -C "$BUS" rev-parse HEAD:product)" "$PIN"
 check "origin has it" eq "$(g -C "$BUS_ORIGIN" rev-parse main)" "$(g -C "$BUS" rev-parse HEAD)"
-out=$(MESH_CLASS=linux-server bash "$SCAN" "$BUS" build n9 1 1 2>&1)
+out=$(MESH_CLASS=linux-server bash "$SCAN" "$BUS" geworker n9 1 1 2>&1)
 check "after: the scanner no longer lists the task" \
   test "$(printf '%s\n' "$out" | grep -c "/tasks/classes/linux-server/$B-")" = 0
 wd "$B" --from op-main --now "$NOW"

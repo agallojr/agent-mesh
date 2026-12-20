@@ -30,10 +30,10 @@ if that repo is empty or missing.
   --bus URL           the bus repo, named agent-mesh-<mesh>       (required)
   --roles LIST        roles this node holds, comma-separated: non-project
                       roles only (librarian, archiver, email-monitor, one
-                      node each; build, install, slurm.submit and other
-                      worker roles, any number). Pod roles come from the
+                      node each; macworker, geworker and other worker
+                      roles, any number). Pod roles come from the
                       task, never from a node. Default for a new mesh:
-                      librarian,archiver; joining: build. An existing
+                      librarian,archiver; joining: worker. An existing
                       ~/.agent-identity.env keeps its roles.
   --token TOKEN       git token for https remotes, stored with git's
                       credential helper (or set MESH_GIT_TOKEN)
@@ -378,7 +378,7 @@ setup_node() {
   local id; id=$("$PY" -c 'import secrets; print(secrets.token_hex(3))')
   local roles="$ROLES"
   if [ -z "$roles" ] && [ ! -f "$HOME/.agent-identity.env" ]; then
-    if [ "$MODE" = new ]; then roles=librarian,archiver; else roles=build; fi
+    if [ "$MODE" = new ]; then roles=librarian,archiver; else roles=worker; fi
   fi
   "$PY" "$HELPER" identity "$HOME/.agent-identity.env" \
     "$B/product/templates/agent-identity.env.template" \

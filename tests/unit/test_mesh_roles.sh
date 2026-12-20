@@ -19,8 +19,8 @@ check "librarian,swe.build: the stderr line" \
   eq "$err" "swe.build is a pod role, which nodes no longer hold"
 check "librarian,swe.build: exit 0" eq "$rc" 0
 
-run "swe.lead, build ,,install,swe.doc,slurm.submit"
-check "order kept, blanks and spaces dropped" eq "$out" "build,install,slurm.submit"
+run "swe.lead, geworker ,,macworker,swe.doc,worker"
+check "order kept, blanks and spaces dropped" eq "$out" "geworker,macworker,worker"
 check "one stderr line per pod role, in order" \
   eq "$err" "swe.lead is a pod role, which nodes no longer hold
 swe.doc is a pod role, which nodes no longer hold"

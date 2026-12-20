@@ -19,12 +19,12 @@ echo "Do the unit thing." > "$T/body.md"
 
 before=$(g -C "$BUS" rev-parse HEAD)
 out=$(bash "$MP" --type task.request --title "unit task" --body-file "$T/body.md" \
-  --to role:build --repo "$BUS" --from op-main 2>&1); rc=$?
+  --to role:geworker --repo "$BUS" --from op-main 2>&1); rc=$?
 check "a post exits 0" eq "$rc" 0
 check "one commit" eq "$(g -C "$BUS" rev-list --count "$before..HEAD")" 1
 files=$(changed_paths "$BUS" HEAD)
-check "the commit holds one message file in the build queue" \
-  test "$(printf '%s\n' "$files" | grep -c '^tasks/roles/build/[0-9T]*-[0-9]*-unit-task\.md$')" = 1
+check "the commit holds one message file in the geworker queue" \
+  test "$(printf '%s\n' "$files" | grep -c '^tasks/roles/geworker/[0-9T]*-[0-9]*-unit-task\.md$')" = 1
 check "the commit holds nothing else" eq "$(printf '%s\n' "$files" | wc -l | tr -d ' ')" 1
 check "HEAD:product is still the pin" eq "$(g -C "$BUS" rev-parse HEAD:product)" "$PIN"
 check "origin has the post" eq "$(g -C "$BUS_ORIGIN" rev-parse main)" "$(g -C "$BUS" rev-parse HEAD)"
@@ -53,11 +53,11 @@ g -C "$OTHER" commit -q -m "other node"
 g -C "$OTHER" push -q origin main 2>/dev/null
 check "the other node pushed first" eq "$(g -C "$BUS_ORIGIN" log -1 --format=%s main)" "other node"
 out=$(bash "$MP" --type task.request --title "after race" --body-file "$T/body.md" \
-  --to role:build --repo "$BUS" --from op-main 2>&1); rc=$?
+  --to role:geworker --repo "$BUS" --from op-main 2>&1); rc=$?
 check "a post after a rejected push exits 0" eq "$rc" 0
 check "origin has both commits" \
   eq "$(g -C "$BUS_ORIGIN" log --format=%s -2 main | sed 's/ ids .*//' | tr '\n' '|')" \
-  "post task.request to role:build|other node|"
+  "post task.request to role:geworker|other node|"
 check "the rebased post holds only its file" \
   test "$(changed_paths "$BUS_ORIGIN" main | grep -c 'after-race\.md$')$(changed_paths "$BUS_ORIGIN" main | wc -l | tr -d ' ')" = 11
 check "origin still pins the product at the pin" \
@@ -68,11 +68,11 @@ check "the stale gitlink is still staged after the rebase" \
 # --dry-run stages only its own file and commits nothing.
 before=$(g -C "$BUS" rev-parse HEAD)
 out=$(bash "$MP" --type task.request --title "dry run" --body-file "$T/body.md" \
-  --to role:build --repo "$BUS" --from op-main --dry-run 2>&1); rc=$?
+  --to role:geworker --repo "$BUS" --from op-main --dry-run 2>&1); rc=$?
 check "a dry run exits 0" eq "$rc" 0
 check "a dry run commits nothing" eq "$(g -C "$BUS" rev-parse HEAD)" "$before"
 check "a dry run stages its file and the stale gitlink only" \
-  eq "$(g -C "$BUS" diff --cached --ignore-submodules=none --name-only | sed 's#^tasks/roles/build/.*-dry-run\.md$#MSG#' | tr '\n' ' ')" \
+  eq "$(g -C "$BUS" diff --cached --ignore-submodules=none --name-only | sed 's#^tasks/roles/geworker/.*-dry-run\.md$#MSG#' | tr '\n' ' ')" \
   "product MSG "
 
 # --cancels (poll-while-workers-run plan 2.5): a task.cancel names the task it

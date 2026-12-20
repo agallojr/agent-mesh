@@ -59,7 +59,7 @@ The script does (every mechanical, error-prone part — do NOT do these by hand)
 
 ```bash
 <repo>/product/skills/mesh-post/mesh-post.sh \
-  --to role:build --to role:geworker \
+  --to role:macworker --to role:geworker \
   --type task.request --title trilinos-spack-build \
   --priority normal --timeout-min 300 \
   --body-file /tmp/mesh-post-body.md

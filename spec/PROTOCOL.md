@@ -47,7 +47,7 @@ queue; the accept-as-claim rule (§6, §8) ensures exactly one runs each task.
 
 Roles split by what they write:
 
-- **Per-task-output roles** (e.g. `build`, `install`, `slurm.submit`) write only
+- **Per-task-output roles** (e.g. `macworker`, `geworker`) write only
   their own `outbox/<agent-id>/<task-id>-result.md`, with its `<task-id>-files/`
   folder when the result returns files (§5.1). Any number of nodes may hold
   them; fan-out is unbounded and always conflict-free.
@@ -65,8 +65,8 @@ Roles split by what they write:
 
 **Node roles.** A node takes from its own setup (`AGENT_ROLES`, §4.1) only the
 non-project roles: `librarian`, `archiver` and `email-monitor`, each held by
-one node only, and the general worker roles, such as `build`, `install` and
-`slurm.submit`, which any number of nodes may hold. Pod roles come from the
+one node only, and the general worker roles, such as `macworker` and
+`geworker`, which any number of nodes may hold. Pod roles come from the
 task (`pod_role:`, §5), never from a node's setup: the seven SWE Pod roles,
 `swe.spec` to `swe.doc`, are not node roles. A node whose setup still lists
 one drops it, its start report saying so, and watches no queue for it.
@@ -325,7 +325,7 @@ AGENT_CONTEXT=frontier-login    # scopes lore relevance
 POLL_INTERVAL_SEC=300
 MESH_HEARTBEAT_SEC=900          # optional; heartbeat interval in s, default 900
 MESH_MAX_WORKERS=3              # optional; most tasks run at once, default 3
-AGENT_ROLES=build,slurm.submit,results.groom,install   # comma-separated roles
+AGENT_ROLES=geworker            # comma-separated roles
 REPO_PATH=/ccs/home/agallojr/agent-mesh   # literal absolute path; no $HOME/~
 ```
 
@@ -346,8 +346,8 @@ different contexts should treat it as advisory.
 source of the `roles` list in registration (§4.3). Each role is a queue the node
 monitors (`tasks/roles/<role>/`) and the unit senders address. It names only
 non-project roles (§2): `librarian`, `archiver` and `email-monitor`, one node
-each, and the general worker roles, such as `build`, `install` and
-`slurm.submit`, any number of nodes. Pod roles come from the task
+each, and the general worker roles, such as `macworker` and `geworker`, any
+number of nodes. Pod roles come from the task
 (`pod_role:`, §5), never from a node's setup: `mesh-roles.sh` drops any
 `swe.*` entry, and the start report says so. A lone legacy
 `AGENT_ROLE` is read as a one-role list for back-compat. `REPO_PATH` MUST be a
@@ -390,7 +390,7 @@ schema_version: 1
 agent_id: a7f3c2
 agent_name: frontier-login
 context: frontier-login
-roles: [build, slurm.submit, results.groom, install]
+roles: [geworker]
 hostname: login09.frontier.olcf.ornl.gov
 platform: "Linux 5.14.21 / Cray SLES 15"
 cwd: /ccs/home/agallojr/agent-mesh
@@ -541,7 +541,7 @@ deliberately targeted sends.
 schema_version: 1
 id: 20260718T1432-0001
 from: 4b91de
-to: role:build
+to: role:geworker
 type: task.request
 created: 2026-07-18T14:32:00Z
 priority: normal            # low | normal | high

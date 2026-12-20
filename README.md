@@ -25,7 +25,7 @@ it, exactly one claims each task.
   `~/.agent-identity.env`, whose `AGENT_ROLES` lists its roles and whose
   `AGENT_CONTEXT` is its environment class. A node holds only the
   non-project roles: the three below, one node each, and the general worker
-  roles, such as `build`, `install` and `slurm.submit`, any number of nodes.
+  roles, such as `macworker` and `geworker`, any number of nodes.
   Pod roles come from the task (`pod_role:`), never from a node's setup.
 - **Librarian** - one node. Checks every record and files it; each space has
   one writer, its librarian.

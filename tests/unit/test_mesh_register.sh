@@ -81,13 +81,13 @@ check "origin has the registration" \
 
 # A model id passed by the session is recorded; a legacy AGENT_ROLE is a
 # one-role list; no credentials file gives an empty list.
-sed -i.bak -e 's/^AGENT_ROLES=.*/AGENT_ROLE=install/' "$HOME/.agent-identity.env"
+sed -i.bak -e 's/^AGENT_ROLES=.*/AGENT_ROLE=macworker/' "$HOME/.agent-identity.env"
 rm -f "$HOME/.agent-identity.env.bak" "$HOME/.agent-credentials.env"
 sleep 1
 out=$(MESH_SESSION_MODEL=claude-opus-5-5 bash "$MR" "$BUS"); rc=$?
 check "a second registration exits 0" eq "$rc" 0
 check "model from MESH_SESSION_MODEL" eq "$(field model)" claude-opus-5-5
-check "legacy AGENT_ROLE" eq "$(field roles)" "[install]"
+check "legacy AGENT_ROLE" eq "$(field roles)" "[macworker]"
 check "no credentials file" eq "$(field credentials_available)" "[]"
 check "the second commit holds only the record" \
   eq "$(changed_paths "$BUS" HEAD)" "agents/a1b2c3.yaml"
@@ -115,11 +115,11 @@ for pair in 08:8 09:9 0900:900 0100:100 00:900 007:7; do
 done
 
 # Pod roles are dropped wherever they sit; a list of only pod roles is empty.
-sed -i.bak -e 's/^AGENT_ROLE=.*/AGENT_ROLES=swe.lead, build ,swe.doc,install/' \
+sed -i.bak -e 's/^AGENT_ROLE=.*/AGENT_ROLES=swe.lead, geworker ,swe.doc,macworker/' \
   "$HOME/.agent-identity.env"
 rm -f "$HOME/.agent-identity.env.bak"
 bash "$MR" "$BUS" >/dev/null 2>&1
-check "roles: pod roles dropped, order kept" eq "$(field roles)" "[build, install]"
+check "roles: pod roles dropped, order kept" eq "$(field roles)" "[geworker, macworker]"
 sed -i.bak -e 's/^AGENT_ROLES=.*/AGENT_ROLES=swe.build/' "$HOME/.agent-identity.env"
 rm -f "$HOME/.agent-identity.env.bak"
 bash "$MR" "$BUS" >/dev/null 2>&1

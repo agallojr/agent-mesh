@@ -69,8 +69,8 @@ Normative detail: `spec/PROTOCOL.md` §4.1–4.2.
 the routing key and appears in bus paths: never change it. `AGENT_ROLES`
 names the `tasks/roles/<role>/` queues the node claims from, and only
 non-project roles: `librarian`, `archiver` and `email-monitor` belong on
-exactly one node each, and the general worker roles, such as `build`,
-`install` and `slurm.submit`, on any number. Pod roles come from the task
+exactly one node each, and the general worker roles, such as `macworker`
+and `geworker`, on any number. Pod roles come from the task
 (`pod_role:`), never from a node's setup. `AGENT_CONTEXT` is the node's
 environment class, and its poller also claims from
 `tasks/classes/<AGENT_CONTEXT>/`. `REPO_PATH` is the literal path of

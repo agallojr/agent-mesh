@@ -44,8 +44,7 @@ ledger. Everything below is detail.
 - **Node roles.** A node takes from its setup (`AGENT_ROLES` in its
   `~/.agent-identity.env`) only the non-project roles (PROTOCOL §2):
   `librarian`, `archiver` and `email-monitor`, one node each, and the general
-  worker roles, such as `build`, `install` and `slurm.submit`, any number of
-  nodes. Pod roles come from the task (`pod_role:`), never from a node's
+  worker roles, such as `macworker` and `geworker`, any number of nodes. Pod roles come from the task (`pod_role:`), never from a node's
   setup. A node that still lists one drops it, and its start report says so.
 - **Environment classes.** A node's class is its `AGENT_CONTEXT`, such as
   `linux-server` or `macos-laptop`. A task posted to `class:<class>` waits in

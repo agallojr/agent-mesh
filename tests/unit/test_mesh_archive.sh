@@ -27,7 +27,7 @@ st() {  # st <task id> <state> <updated>
 has() { printf '%s\n' "$out" | grep -c -- "$1"; }  # has <regex>: matching lines
 msg classes/linux-server 20261029T1000-0001 2026-10-29T10:00:00Z  # done, 11 days
 st 20261029T1000-0001 done 2026-10-29T11:00:00Z
-msg roles/build 20261029T1000-0002 2026-10-29T10:00:00Z           # done, role queue
+msg roles/geworker 20261029T1000-0002 2026-10-29T10:00:00Z           # done, role queue
 st 20261029T1000-0002 done 2026-10-29T11:00:00Z
 msg classes/linux-server 20261029T1000-0003 2026-10-29T10:00:00Z  # never claimed
 msg classes/hpc-login 20261029T1000-0004 2026-10-29T10:00:00Z     # still running
@@ -45,7 +45,7 @@ check "a finished class-queue task sweeps" \
 check "with its status" \
   eq "$(has "^SWEEP status/20261029T1000-0001.json -> $A1.json\$")" 1
 check "a finished role-queue task still sweeps" \
-  eq "$(has '^SWEEP tasks/roles/build/20261029T1000-0002-t.md -> ')" 1
+  eq "$(has '^SWEEP tasks/roles/geworker/20261029T1000-0002-t.md -> ')" 1
 check "an unclaimed class-queue task is held" \
   eq "$(has "^HOLD $Q/20261029T1000-0003-t.md: no status, not claimed\$")" 1
 check "a running class-queue task is left" eq "$(has 20261029T1000-0004)" 0
