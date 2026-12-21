@@ -242,14 +242,17 @@ unparseable. Keep commit messages to plain words and simple punctuation:
   (to send work).
 - You must NEVER write another agent's `agents/*.yaml`, a status file for a task
   you did not claim, or your own direct inbox `tasks/«AGENT_ID»/`.
-- `spaces/core/**` and `spaces/lore/**` are writable only if you hold the `mesh.librarian`
-  role (filed through `space-librarian`), and so is `_archive/**` (the
-  archive sweep); a `workflows/<id>.yaml` record only for a workflow
-  YOU originated. Hold none of those roles and you write none of those paths.
+- A library space (core, lore, a project space) is yours to file into when it
+  is open, or when it is gatekept by a librarian role you hold: a space is **open** when `spaces.yaml` lists it `librarian: none`, and
+  **gatekept** when it names a librarian role (memory-spaces §6.3).
+  File each record through `space-librarian`, in the space's own repo, never
+  through the bus. A gatekept space whose role you do not hold gets a
+  `library.submit` instead, and so does an open one you cannot push to (no
+  allowlist entry or credentials on this node).
+- `_archive/**` only if you hold `mesh.librarian` (the archive sweep); a
+  `workflows/<id>.yaml` record only for a workflow YOU originated.
 - `spaces.yaml`, `.gitmodules` and the gitlinks under `spaces/` are the
-  operator's: never write them. Inside a space's checkout you write nothing
-  unless `spaces.yaml` names a librarian role you hold for that space
-  (`guidance/agent-operating.md`, librarian duty).
+  operator's: never write them. Executors write no space.
 
 ## The loop
 
@@ -406,7 +409,7 @@ commit rule"). The paths to name, step by step:
 | cancel (3) | `status/<cancel id>.json`, and `status/<task id>.json` when that task is cancelled: one commit naming both |
 | query reply (4a) | the reply file `tasks/<sender-id>/<file>` and `status/<id>.json` |
 | result (4e) | `status/<id>.json`, `outbox/«AGENT_ID»/<id>-result.md`, and `outbox/«AGENT_ID»/<id>-files` when files were published |
-| runs record, library submission (4e2, 4f) | the new `tasks/roles/mesh.librarian/<file>`, or, as librarian, no bus path: the record is filed through `space-librarian` in that space's repo, with no bus commit |
+| runs record, library submission (4e2, 4f) | the new `tasks/roles/mesh.librarian/<file>`, or, when you may file the space yourself (open, or you are its librarian), no bus path: the record is filed through `space-librarian` in that space's repo, with no bus commit |
 | workflow step (4¾) | the task file it originates and `workflows/<id>.yaml` |
 | librarian drain | no bus path: each `spaces/core/<category>/<file>` or `spaces/lore/lore/<file>` is filed through `space-librarian` in that space's repo, with any stored artifact, and no bus commit |
 | archive sweep | each path moved, at its old place and its new one under `_archive/` |
@@ -681,15 +684,20 @@ commit rule"). The paths to name, step by step:
       (PROTOCOL §7): `task_id`, executor `agent`, `contexts`, `started`/`ended` in
       UTC, `outcome`, a one-line result (numbers with units), artifact pointers
       (with `sha256` for fixed blobs). Status and outbox are scratch and get swept;
-      the `runs` record is the durable audit trail, so make it stand alone. If YOU
-      hold `mesh.librarian`, file it into `spaces/core/runs/` through `space-librarian` in core's repo (no bus commit) instead of submitting.
+      the `runs` record is the durable audit trail, so make it stand alone. If core is
+      open, or YOU are its librarian, file it into `spaces/core/runs/` through `space-librarian` in core's repo (no bus commit) instead of submitting.
    f. If the executor surfaced a durable learning, drop a `library.submit` message
       into `tasks/roles/mesh.librarian/`, tagged with its `category` (`lore`, `notes`,
       `refs`, `workflows`, `runs`) and the common record header (the `mesh.librarian`
       holder drains and promotes it into `spaces/core/<category>/`, or `spaces/lore/lore/` for lore). It is a submission,
-      not a task: write no status file for it. If YOU hold `mesh.librarian`, file it
-      into core or lore through `space-librarian` in that space's repo (no bus
-      commit) instead of self-submitting.
+      not a task: write no status file for it. If the target space is open, or
+      YOU are its librarian, file it through `space-librarian` in that space's
+      repo (no bus commit) instead of submitting.
+   f2. If the task had `project:` and its space is open, file each result file
+      published for the space: copy it from `outbox/«AGENT_ID»/<id>-files/<rel>`
+      to `<rel>` in the space checkout and file it through `space-librarian`
+      (no bus commit). Name any `REFUSED` line in a follow-up reply to the
+      sender. A gatekept space's librarian files them instead.
 
 4½. **Surface any `reply` messages in your inbox — via SendMessage, not your
    transcript** (in a tab: in your tab's text, "In a tab"). Under the
@@ -836,11 +844,12 @@ file. Report the full sha of the branch head you pushed in your result."
 **A task with `project:`** also gets these lines in the executor's prompt, with
 the values from step 4b2 filled in: "The project space `proj:<name>` is loaded
 for this task at `«REPO»/<path>`. You may read and search it. Never write,
-stage, commit or push in it: the space's librarian is its only writer. Each
+stage, commit or push in it: the poller, or the space's librarian, files what
+you return. Each
 file the task asks you to produce for the space is a result file: its `<rel>`
 is relative to the space root, you write it under `«STAGING»` as above, and
 you never write it into the space checkout. It goes back in the task result's
-`files:` list, and the space's librarian files it (memory-spaces §6.3)."
+`files:` list (memory-spaces §6.3)."
 
 Keeping execution in a sub-subagent is what keeps YOUR context bounded across many
 cycles — do not execute tasks inline yourself.
@@ -864,7 +873,8 @@ filing each record through `space-librarian` in that space's repo, under one of 
 §7 categories (`lore`, `notes`, `refs`, `workflows`, `runs`). The library keeps NO index
 file — do not create one; the records are self-describing. Write NO status file for a submission (it is
 drained, never claimed); the core or lore record is its only outcome. You are the sole
-writer of the records in core and lore. Records are small text; heavy payloads
+writer only of the spaces `spaces.yaml` gatekeeps with your role; an open space
+has other writers, so a submission whose record is already there is done. Records are small text; heavy payloads
 stay outside and are referenced by pointer. Re-verify stale lore. An empty queue is
 normal, not a fault. End every cycle that drained the queue with the
 `mesh-archive` skill, `--drained` and a `--keep <path>` for each submission
@@ -881,7 +891,7 @@ roles and you skip that duty entirely.
 
 If you hold **`mesh.email-monitor`** (single-holder): watch the ingress mailbox and
 turn authenticated mail into `library.submit` messages for the librarian. You
-NEVER write core or lore — you are an ordinary producer, like any node submitting a
+NEVER file the mail into a space yourself — you are an ordinary producer, like any node submitting a
 learning. Full design: `product/spec/librarian-email-ingress.md`.
 
 **Run the tested helper — do NOT hand-implement this duty.** The listener logic

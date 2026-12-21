@@ -11,7 +11,9 @@ clone is only a bootstrap; once the script finishes it can be deleted.
 
 You need git, Git LFS, `/usr/bin/python3` and Claude Code, plus a git
 credential that reaches the repos: read on all of them, write on the bus and
-scratch, and on the `mesh.librarian` node write on core and lore too. A
+scratch, and write on core and lore on every node that files into them (all
+nodes while they are open, the default; only the `mesh.librarian` node if you
+gatekeep them). A
 fine-grained token must list each repo. To start a new mesh on GitHub, `gh`
 must be logged in, or you create the four empty private repos yourself.
 `check-ready.sh before --bus <bus>` tests the credential's reach.

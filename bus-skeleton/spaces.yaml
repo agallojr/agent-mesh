@@ -3,11 +3,13 @@
 # at all, means no spaces are mounted. To mount a space, add its submodule by
 # hand under spaces/ (memory-spaces section 8), then one entry per space.
 # The three entry forms:
-#   - {id: core, path: spaces/core, access: rw, librarian: mesh.librarian}
-#   - {id: lore, path: spaces/lore, access: rw, librarian: mesh.librarian}
+#   - {id: core, path: spaces/core, access: rw, librarian: none}
+#   - {id: lore, path: spaces/lore, access: rw, librarian: none}
 #   - {id: tmp, path: spaces/tmp, access: rw, librarian: none}
-#   - {id: proj:<name>, path: spaces/proj-<name>, access: rw, librarian: mesh.librarian}
-# access is ro or rw; librarian is the role that files records into the space
-# (mesh.librarian, or mesh.librarian.<label> for a space with its own librarian),
-# or none for a scratch space (kind: scratch), which any agent of the mesh writes.
+#   - {id: proj:<name>, path: spaces/proj-<name>, access: rw, librarian: none}
+# access is ro or rw. librarian is none for an open space, the default, which
+# any agent of the mesh files into (scratch through mesh-scratch, the others
+# through space-librarian); or the role that gatekeeps it as its only writer
+# (mesh.librarian, or mesh.librarian.<label> for a space with its own
+# librarian), set when the mesh wants a curator (memory-spaces section 6.3).
 spaces: []

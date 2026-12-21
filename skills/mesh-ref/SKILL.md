@@ -1,6 +1,6 @@
 ---
 name: mesh-ref
-description: Ingest one or more URLs into the mesh library as `refs` records, each with a companion summary. Research papers, slide decks, and images are RETRIEVED and stored in core (LFS) with a separate companion metadata/summary record; general web pages are kept as a pointer-only record with the summary in its body. If you hold the `mesh.librarian` role the records are written to `spaces/core/refs/` directly; otherwise a `library.submit` is posted for the librarian to promote. Use when a human (operator or node) wants to file a web resource into durable knowledge with a summary. Each URL in a list is handled separately.
+description: Ingest one or more URLs into the mesh library as `refs` records, each with a companion summary. Research papers, slide decks, and images are RETRIEVED and stored in core (LFS) with a separate companion metadata/summary record; general web pages are kept as a pointer-only record with the summary in its body. The records are written to `spaces/core/refs/` directly when core is open or you are its librarian; only when core is gatekept by a role you do not hold is a `library.submit` posted for the librarian to promote. Use when a human (operator or node) wants to file a web resource into durable knowledge with a summary. Each URL in a list is handled separately.
 allowed-tools: Read, Write, Bash, Glob, Grep, WebFetch, Agent
 ---
 
@@ -20,8 +20,9 @@ URL by whether the source is worth storing:
 Given several URLs, handle each independently — one record (or record + artifact)
 per URL, its own id and summary; a failure on one does not abort the rest.
 
-Core (`spaces/core/**`) has a single writer, the `mesh.librarian` role, so there are two execution
-paths (Step 1): hold `mesh.librarian` → write to `spaces/core/refs/` directly; otherwise →
+There are two execution paths (Step 1). If core is open (`spaces.yaml` lists it
+`librarian: none`), or it is gatekept by a role you hold → write to
+`spaces/core/refs/` directly. Only when core is gatekept by a role you do not hold →
 post a `library.submit` and let the librarian promote it.
 
 ## Inputs
@@ -36,12 +37,14 @@ post a `library.submit` and let the librarian promote it.
 test -f ~/.agent-identity.env && cat ~/.agent-identity.env || echo "NO_IDENTITY"
 ```
 
+- **Core's gate:** `grep -E 'id:[[:space:]]*core[,}]' /abs/repo/spaces.yaml` and
+  read its `librarian:`. `none` means open: direct-write, whoever you are.
 - **Node** (identity present): repo is its `REPO_PATH`; `discovered_by` is its
-  `AGENT_ID`. Direct-write path only if `AGENT_ROLES` includes `mesh.librarian`; else the
-  submit path.
+  `AGENT_ID`. If core is gatekept, direct-write only if `AGENT_ROLES` holds the
+  role it names; else the submit path.
 - **Operator interface** (no identity): `discovered_by` is the reserved operator id
-  (`op-main`/`op-phone`); repo is the bus clone in this session. An operator never
-  holds `mesh.librarian`, so always the submit path (operators may not write core).
+  (`op-main`/`op-phone`); repo is the bus clone in this session. Direct-write if
+  core is open; an operator holds no role, so a gatekept core means the submit path.
 
 Confirm git-lfs is available if you will store an artifact: `git lfs version`. If it
 is missing, do not store raw — fall back to a pointer-only record and note it.
@@ -228,10 +231,12 @@ the authoring model is unknown (a legacy record), omit the field.
 
 ## Step 5 — write it (per path)
 
-**Direct-write (you hold `mesh.librarian`):**
-- Assign `id` = `ref-<UTC-YYYYMMDD>-<NNNN>` — next unused 4-digit seq for that date;
+**Direct-write (core open, or you are its librarian):**
+- Pull core's tip first (`git -C /abs/repo/spaces/core pull --rebase`), then assign
+  `id` = `ref-<UTC-YYYYMMDD>-<NNNN>` — next unused 4-digit seq for that date;
   list `spaces/core/refs/` and scan `ref-<date>-*` filenames (id is the filename prefix,
-  §7), max + 1 (`0001` if none today).
+  §7), max + 1 (`0001` if none today). If `space-librarian` refuses it on `id`
+  (another writer took the number meanwhile), renumber and file again.
 - Retrieve case: download the artifact from the **download URL** resolved in Step 3
   (`curl -L -o spaces/core/refs/<id>-<slug>.<ext> <download-url>` — for arXiv this is
   `https://arxiv.org/pdf/<id>`, never the abs page), `sha256sum` it into
@@ -239,7 +244,7 @@ the authoring model is unknown (a legacy record), omit the field.
   companion `.md`. Set `source_path` to the download URL actually fetched.
 - Pointer-only case: write the single `.md`.
 
-**Submit (you do not hold `mesh.librarian`):**
+**Submit (core gatekept by a role you do not hold, or you cannot push to core):**
 - Write `tasks/roles/mesh.librarian/<UTC-YYYYMMDDTHHMM>-<seq>-ref-<slug>.md` as a
   `library.submit`, `category: refs`, with the record header + summary inline and,
   for a retrieve case, `source_path` plus a `retrieve: true` flag so the librarian
@@ -248,7 +253,7 @@ the authoring model is unknown (a legacy record), omit the field.
 
 ## Step 6 — commit (plain text) and push
 
-**Direct-write path (you hold `mesh.librarian`):** file the records through
+**Direct-write path:** file the records through
 `space-librarian` in the core space's repo, `/abs/repo/spaces/core`, with
 record paths relative to that repo (`refs/<file>`): the artifact and its
 companion together, and `refs/TAGS.md` if you added a tag to it. It commits
@@ -272,10 +277,10 @@ reason: on a machine whose git-gate allowlist lacks this bus, add the bus path
 to `~/.claude/mesh-git-allowlist.txt`). Never stage the bus whole: a stage-all
 there records each submodule's checkout as its pin.
 
-## Step 6.5 — finish the librarian pass (direct-write path)
+## Step 6.5 — finish the librarian pass (`mesh.librarian` node only)
 
-An operator's ask to file a ref is a librarian pass (agent-operating.md,
-librarian). After the last URL, drain `tasks/roles/mesh.librarian/` as the
+On a node that holds `mesh.librarian`, an operator's ask to file a ref is a
+librarian pass (agent-operating.md, librarian). Any other node skips this step. After the last URL, drain `tasks/roles/mesh.librarian/` as the
 librarian duty says, then run the `mesh-archive` skill with `--drained`.
 When `mesh-refq` runs this skill for each queued paper, skip this step: it
 runs the pass once, after the last paper. The submit path skips it too.

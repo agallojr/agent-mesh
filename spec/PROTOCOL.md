@@ -47,11 +47,13 @@ operator's own roles (agents defined in core's `roles/`, never node roles).
 
 The mesh roles, each held by exactly one node:
 
-- **`mesh.librarian`** curates a shared namespace: the core and lore spaces
-  (`spaces/core/**`, `spaces/lore/**`), any space whose `librarian:` names it
+- **`mesh.librarian`** drains the `library.submit` queue (§7), runs the
+  archive sweep as the sole writer of `_archive/**` (§9), and is the
+  gatekeeper of any space whose `librarian:` in `spaces.yaml` names it
   (`mesh.librarian`, or `mesh.librarian.<label>` for a space with a librarian
-  of its own), and `_archive/**`, as the sole writer of the archive sweep
-  (§9). One holder keeps those writes single-writer. This is an operating
+  of its own). Gatekeeping is opt-in per space: a space listed
+  `librarian: none` is open, and any agent files into it (memory-spaces
+  §6.3). One holder keeps the sweep and a gatekept space single-writer. This is an operating
   convention, not a mechanism the mesh enforces — two holders risk a textual
   conflict on the shared path, at the operator's own risk.
 - **`mesh.email-monitor`** (§7, `spec/librarian-email-ingress.md`) writes only
@@ -179,13 +181,13 @@ PRODUCT SUBMODULE (agent-mesh) — every node keeps it on main at origin's tip
 | `tasks/<X>/` | any agent **except** X (new files only) |
 | `status/<task-id>.json` | the agent that first accepted (claimed) that task, or the task's sender when it withdrew the task before any claim |
 | `outbox/<X>/` | X (new files only) |
-| `spaces/core/` (`notes/`, `refs/`, `runs/`, `workflows/`) | holder of the `mesh.librarian` role, filing each record through the `space-librarian` skill and pushing it in core's own repo, never through the bus |
+| `spaces/core/` (`notes/`, `refs/`, `runs/`, `workflows/`) | open (`librarian: none`): any agent of this mesh; gatekept: the holder of the role `spaces.yaml` names. Either way each record is filed through the `space-librarian` skill and pushed in core's own repo, never through the bus |
 | `spaces/core/best-practices.user.md`, `spaces/core/roles/` | the operator, committing and pushing them in core by hand (NOT the librarian, §7) |
-| `spaces/lore/` (`lore/`) | holder of the `mesh.librarian` role, through `space-librarian`, in lore's own repo |
+| `spaces/lore/` (`lore/`) | as core: any agent if open, else the named librarian; through `space-librarian`, in lore's own repo |
 | `spaces/tmp/` | any agent of this mesh, through the `mesh-scratch` skill, in scratch's own repo; the operator's sync tool may check scratch in and push it too. `spaces.yaml` lists it with `librarian: none` |
 | `memory/<category>`, `memory/best-practices.user.md`, `agent-tmp` | the operator, as the mount writes them: compatibility links (§3.5), never written through |
 | `spaces.yaml` | the operator |
-| `spaces/<path>/` | the mount (its `.gitmodules` entry and gitlink, bumped only as a checkpoint): the operator. The space's contents: the holder of the librarian role `spaces.yaml` names for it, committing and pushing in the space's own repo, never through the bus |
+| `spaces/<path>/` | the mount (its `.gitmodules` entry and gitlink, bumped only as a checkpoint): the operator. The space's contents: any agent of this mesh if `spaces.yaml` lists it `librarian: none`, else the holder of the librarian role it names; committing and pushing in the space's own repo, never through the bus |
 | `_archive/**` | holder of the `mesh.librarian` role (the archive sweep, §9) |
 | `workflows/<id>.yaml` | the node that originated that workflow |
 | `skills/<name>/` | the operator (instance skill overlay) |
@@ -606,7 +608,8 @@ executor (memory-spaces §5): the node resolves the space's path from
 If the space is not mounted on this bus, the task ends `blocked` (§6) and its
 status names the project. The executor reads the space and never commits to it;
 what it writes for the space goes back in its result as result files (§5.1),
-and the space's librarian files them (memory-spaces §6.3).
+and they are filed through `space-librarian`: by the claiming node's poller
+when the space is open, else by the space's librarian (memory-spaces §6.3).
 `mesh-post --project <value>` writes the field as the line after
 `timeout_min:` and refuses a value that does not match.
 
@@ -698,8 +701,9 @@ files:
 - **Retention.** The folder is swept with its task (§9).
 
 The requester checks each body against its `sha256` before using it. For a
-project task the bodies are filed into the space by the space's librarian
-(memory-spaces §6.3); the claiming node never writes them into the space. A
+project task the bodies are filed into the space through `space-librarian`,
+by the claiming node's poller when the space is open, else by the space's
+librarian (memory-spaces §6.3); the executor never writes them into the space. A
 status file's `artifacts` is unchanged by this: pointers, never payloads (§6).
 
 ---
@@ -892,19 +896,26 @@ breaks a link.
 > write-up is submitted for the librarian to file into core's `workflows/` with a
 > `wf_ref` back to the plan id.
 
-**One writer: the `mesh.librarian` role — for the five categories.** Every path under
-the library **categories** — `spaces/lore/lore/`, `spaces/core/notes/`,
-`spaces/core/refs/`, `spaces/core/workflows/`, `spaces/core/runs/` — is written
-solely by the holder of the `mesh.librarian` role, for all five, not just lore. The
-librarian files each record through the `space-librarian` skill, which checks
-it against the space's rules (memory-spaces §6.3), commits it in the space's own
-repo, one commit per record, and pushes it to the space's `main`; it never
-commits the library through the bus. A node that does not hold `mesh.librarian` never
-writes those paths; it submits (below). A node that *does* hold `mesh.librarian` (a
-worker that is its own librarian) files them directly and inline, with no
-self-submission. Either way the categories have exactly one writer. (Running two
-`mesh.librarian` holders risks a shared-path collision; single-holder is an operating
-convention, §10.) The one file in core that this rule does **not** cover is the
+**Who writes the five categories: open or gatekept.** Every path under the
+library **categories** — `spaces/lore/lore/`, `spaces/core/notes/`,
+`spaces/core/refs/`, `spaces/core/workflows/`, `spaces/core/runs/` — is filed
+through the `space-librarian` skill, which checks each record against the space's
+rules (memory-spaces §6.3), commits it in the space's own repo, one commit per
+record, rebases, re-checks its id and pushes it to the space's `main`; the library
+is never committed through the bus. Who may run it depends on the space's
+`librarian:` in `spaces.yaml` (§3):
+
+- **Open** (`librarian: none`, the default for a small mesh): any agent of the
+  mesh files its own records directly, like a commit to any other repo, whatever
+  roles it holds. The skill's rebase and id re-check keep concurrent writers
+  safe. An agent that cannot push to the space submits instead (below).
+- **Gatekept** (`librarian: <role>`): only the holder of that role writes those
+  paths. Any other node submits (below); the holder files directly, with no
+  self-submission. (Running two holders of a gatekeeping role risks a shared-path
+  collision; single-holder is an operating convention, §10.)
+
+The operator turns gatekeeping on per space when a curator earns its cost: a
+large mesh, a shared space with outside readers, records that need review. The one file in core that this rule does **not** cover is the
 guidance overlay `spaces/core/best-practices.user.md`: it is the **operator's**
 file, not a library record and not a librarian-curated category, so the operator
 owns it and commits it in core by hand (§4.4). The single-writer scope here is
@@ -1159,7 +1170,8 @@ size limit. This keeps a recursive pull of the library from becoming a data-lake
 download while still letting the library hold the reference documents it is
 meant to curate.
 
-**Submission flow (`library.submit`).** A node without the `mesh.librarian` role
+**Submission flow (`library.submit`).** A node that may not file a record itself
+(the space is gatekept by a role it does not hold, or it cannot push there)
 drops a `library.submit` message into `tasks/roles/mesh.librarian/` — the librarian's
 ordinary role queue — with the record header inline and its `category` set. This
 is *not* a claim: the submitter writes no `status/<id>.json`, and no node
@@ -1232,8 +1244,8 @@ ingress Worker, a single-holder **`mesh.email-monitor`** role may watch a Gmail
 mailbox and turn an authenticated message into a `library.submit` on the
 librarian queue. It is an ordinary *producer*: it validates the mail (transport
 auth + sender allowlist + shared secret), strips the secret before any bus
-write, and posts the same `library.submit` envelope above — it never writes core
-or lore itself, so the single-writer rule is unchanged. The librarian drains it
+write, and posts the same `library.submit` envelope above — it never files the
+mail into a space itself, so untrusted input always passes the librarian. The librarian drains it
 identically to any other submission. Full design in
 `spec/librarian-email-ingress.md`.
 
@@ -1243,11 +1255,11 @@ declaring its owner, visibility, writer model, reference policy and its own
 categories in a `space.yaml`, mounted as a submodule under `spaces/` and listed
 in `spaces.yaml` (§3). Besides core and lore, a bus mounts its scratch space and
 any project spaces (`proj:<name>`), which a session loads on request or a task
-loads by its `project:` field (§5). Every space but scratch has exactly one
-librarian per mesh, its only mesh writer, and one librarian may manage several
-spaces; it files each record in the space's own repo through `space-librarian`
-and refuses one that breaks the space's header profile, reference policy or id
-rules. The library moved from the bus into core and lore at the memory split
+loads by its `project:` field (§5). A space is open, so any agent of the mesh
+files into it, or gatekept by one librarian per mesh, its only mesh writer; one
+librarian may manage several spaces. Either way each record is filed in the
+space's own repo through `space-librarian`, which refuses one that breaks the
+space's header profile, reference policy or id rules. The library moved from the bus into core and lore at the memory split
 (memory-spaces §9 step 3); before the split it lived in the bus itself. The
 design, and which parts of it are implemented, is in `spec/memory-spaces.md`.
 
@@ -1435,8 +1447,9 @@ loop (poller subagent):
        terminal: status -> done | failed; write outbox/<AGENT_ID>/<task-id>-result.md;
        write each file the task asked for under outbox/<AGENT_ID>/<task-id>-files/
        and list it in the result's files: (§5.1);
-       for a result-bearing task, ALSO submit a `runs` record (library.submit, §7)
-       so the run's provenance outlives its swept scratch
+       for a result-bearing task, ALSO file a `runs` record (§7): directly when
+       core is open or you gatekeep it, else as a library.submit, so the run's
+       provenance outlives its swept scratch
        (status is written only at transitions; last_poll is the heartbeat)
      task.cancel: act on its cancels: <T> as §5 "Cancels" says; the cancel's
        status and <T>'s are synced in one commit naming both
@@ -1450,7 +1463,8 @@ loop (poller subagent):
        main session (SendMessage to main). A reply is information: no status
        write, no executor, no commit. Never delete it -- the archive sweep is
        the only cleanup.
-  5. submit any durable knowledge as a library.submit into tasks/roles/mesh.librarian/
+  5. file any durable knowledge (§7): directly into an open space, else as a
+       library.submit into tasks/roles/mesh.librarian/
   6. if you hold mesh.librarian / a running workflow, run those duties (below)
   7. re-park on the scanner (back to step 0) -- the sleep/re-pull happens inside
      the script while parked, not as an inline model-driven sleep
@@ -1495,7 +1509,8 @@ agent's job is to re-derive its intended write against current state.
 
 **Role-specific duties (only if you hold the role):** the `mesh.librarian` holder drains
 the `library.submit` messages from its own role queue `tasks/roles/mesh.librarian/`,
-files them into core and lore through `space-librarian`, curates both, and
+files them into core and lore through `space-librarian`, curates the spaces it
+gatekeeps, and
 re-verifies stale notes, and ends each pass with the retention sweep (§9); a node that originates a
 workflow drives it (§8.1). A node holding none of these does none of them.
 

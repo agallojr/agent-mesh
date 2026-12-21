@@ -14,6 +14,11 @@ by its section numbers.
   - Every space has a librarian, and one librarian may manage several spaces
     (this replaces the per-space steward of revision 1).
   - Lore may be shared, not only private.
+- Revision 3, from operator review on 2026-12-21:
+  - The librarian is an opt-in gatekeeper per space, not a requirement. A
+    space listed `librarian: none` is open: any agent of the mesh files into
+    it through `space-librarian`, like any other repo. `mesh.librarian` keeps
+    the submission queue, the archive sweep and the ingress duties (§6.3).
   - Spaces are git repos mounted in the bus as submodules, core and lore
     included, so a user picks the spaces their mesh carries.
   - A session loads the spaces it wants. Bootstrap loads core and lore; "load
@@ -35,7 +40,7 @@ are the model and rules the implemented parts follow.
 | Clone on first need, when a session or a claimed task loads the space; each pull then follows the tip of every project space the node has cloned | §4.2, §4.3 | implemented | `skills/mesh-load/`; `skills/mesh-on/poller-prompt.md`; `skills/mesh-on/mesh-scan-loop.sh` |
 | Loading by "load <project>" (and "drop <project>"), with a per-session loaded set and the catalog of the space added | §5 | implemented | `skills/mesh-load/` |
 | Loading by a task's `project:` field | §5 | implemented | PROTOCOL §5; `skills/mesh-post/` (`--project`); `skills/mesh-on/poller-prompt.md` |
-| One librarian per space, filing with profile, reference and id checks | §6.3 | implemented | `skills/space-librarian/`; `guidance/agent-operating.md` |
+| Filing with profile, reference and id checks by any agent of an open space, or by its librarian when the space is gatekept | §4.3, §6.3 | implemented | `skills/space-librarian/`; `guidance/agent-operating.md` |
 | A shared lore space | §9 step 2 | not yet | none |
 | Core and personal lore split out of the bus into spaces, with history, mounted at `spaces/core` and `spaces/lore`, and the seven compatibility links | §9 step 3 | implemented | `install/split-memory.sh` (`split`, `publish`, `mount`); `install/check-ready.sh`; `templates/spaces/`; PROTOCOL §3, §7; `docs/operator-manual.md` §10, §11 |
 | The scratch kind: one mesh's scratch space at `spaces/tmp`, with no librarian, one folder per spike and an outcome file per ended spike | §1, §6.4 | implemented | `skills/mesh-scratch/`; `templates/spaces/tmp/`; `install/split-memory.sh`; `skills/space-librarian/` (refuses a scratch citation in a shareable space); PROTOCOL §3, §7 |
@@ -59,17 +64,18 @@ stores only a pointer to each, never their contents.
 
 | Kind | Id | Holds | Visibility | Writer model |
 |---|---|---|---|---|
-| **core** | `core` | The user's own durable knowledge: notes, refs, runs, workflows | private | single-writer |
-| **personal lore** | `lore` | Verified operational hints about this user's own machines and setup | private | single-writer |
+| **core** | `core` | The user's own durable knowledge: notes, refs, runs, workflows | private | single-writer (one mesh) |
+| **personal lore** | `lore` | Verified operational hints about this user's own machines and setup | private | single-writer (one mesh) |
 | **shared lore** | `lore:<name>` | Operational hints that hold for anyone in a group, stated without private detail | shared | multi-actor |
 | **project** | `proj:<name>` | Everything a project's participants need to continue the work | shared | multi-actor |
 | **scratch** | `tmp` | One mesh's agent work in progress, one folder per spike, until it is filed, spawns a project or is abandoned (§6.4) | private | multi-actor, no librarian |
 
 A mesh has exactly one core, one personal lore and one scratch space, and any
 number of shared lore and project spaces. Any shared space may instead be
-public. Every space but scratch has exactly one librarian per mesh, the mesh's
-only writer to it; one librarian may manage several spaces. Scratch has none:
-any agent of its one mesh writes it (§6.4). Core, lore and project spaces are
+public. A space may have one librarian per mesh, a gatekeeper that is then the
+mesh's only writer to it, or none, when any agent of the mesh writes it (§4.3,
+§6.3); one librarian may manage several spaces. Scratch never has one: any
+agent of its one mesh writes it (§6.4). Core, lore and project spaces are
 portable: a project space's URL may be handed to someone who uses it with or
 without a mesh, while core and lore, whose records use the mesh profile, stay
 their owner's and move with the owner to any other mesh of theirs. Scratch
@@ -246,8 +252,8 @@ way it already treats `product/`:
 
 - Nodes read the tip of each space's `main`: on each pull they run
   `git submodule update --init --remote --merge` for the spaces they use.
-- A librarian write is a commit and push in the space's own repo. It never
-  touches the bus.
+- A space write, by its librarian or by any agent of an open space, is a
+  commit and push in the space's own repo. It never touches the bus.
 - A gitlink moves only when someone wants a checkpoint of which space commits
   went together, in a dedicated bus commit. Routine writes never bump it.
   Because of `ignore = all`, `git status` hides gitlink drift; check with
@@ -260,21 +266,28 @@ mounted space:
 
 ```yaml
 spaces:
-  - {id: core,           path: spaces/core,           access: rw, librarian: mesh.librarian}
-  - {id: lore,           path: spaces/lore,           access: rw, librarian: mesh.librarian}
+  - {id: core,           path: spaces/core,           access: rw, librarian: none}
+  - {id: lore,           path: spaces/lore,           access: rw, librarian: none}
   - {id: tmp,            path: spaces/tmp,            access: rw, librarian: none}
   - {id: lore:cfd-group, path: spaces/lore-cfd-group, access: rw, librarian: mesh.librarian}
-  - {id: proj:fvm-vqls,  path: spaces/proj-fvm-vqls,  access: rw, librarian: mesh.librarian}
+  - {id: proj:fvm-vqls,  path: spaces/proj-fvm-vqls,  access: rw, librarian: none}
 active: [proj:fvm-vqls]       # default active project spaces (§5); not yet read
 ```
 
 - **ro**: the mesh reads and searches; it never writes. Fits a space published
   by someone else.
-- **rw**: the mesh also writes, through the space's librarian only, or, for
-  scratch, through any of its agents.
-- **`librarian: none`**: the space has no librarian, and any agent of this
-  mesh writes it. Only a `kind: scratch` space has it; no librarian ever
-  files into such a space.
+- **rw**: the mesh also writes: through the space's librarian when
+  `librarian:` names one, else through any of its agents (§6.3).
+- **`librarian: none`**: the space is **open**: it has no gatekeeper, and any
+  agent of this mesh writes it like any other repo. A library space is
+  filed through the `space-librarian` skill, run by whichever agent has the
+  record; scratch (`kind: scratch`) is written through `mesh-scratch`. This
+  is the default for a small mesh.
+- **`librarian: <role>`**: the space is **gatekept**: the holder of that
+  role (`mesh.librarian`, or `mesh.librarian.<label>`) is its only mesh
+  writer, and every other agent submits to it. The operator opts a space in
+  when a curator is worth having: many nodes, a shared space with outside
+  readers, or records that need review before they land.
 
 If `spaces.yaml` is absent, no spaces are mounted. A new bus starts with
 `spaces: []`.
@@ -338,8 +351,8 @@ project's notes out of another project's session unless asked.
 
 | Model | Spaces | Rule |
 |---|---|---|
-| single-writer | core, personal lore | The librarian is the sole writer of the records, filing each one through `space-librarian` in the space's own repo, as PROTOCOL §7 requires. The one exception is core's `best-practices.user.md`, the operator's guidance overlay, which the operator commits and pushes in core by hand. |
-| multi-actor | shared lore, project | Several actors write. Conflicts are avoided by layout and ids (§6.2, §3.4), not by a coordinator. Each mesh is one actor, through its librarian for that space. |
+| single-writer | core, personal lore | One mesh writes the space. Inside that mesh the writers are set by `librarian:` (§6.3): the librarian alone if the space is gatekept, any agent if it is open. Either way each record is filed through `space-librarian` in the space's own repo, as PROTOCOL §7 requires; the per-day counter ids stay safe because `space-librarian` re-checks an id after its rebase and refuses a duplicate, and the writer renumbers and files again. The one exception is core's `best-practices.user.md`, the operator's guidance overlay, which the operator commits and pushes in core by hand. |
+| multi-actor | shared lore, project | Several actors write. Conflicts are avoided by layout and ids (§6.2, §3.4), not by a coordinator. Each mesh is one actor, through its librarian for that space when it has one, else through any of its agents. |
 | multi-actor, no librarian | scratch | Any agent of the one mesh writes, through the `mesh-scratch` skill, and the operator's sync tool may check scratch in and push it. Conflicts are avoided by layout: one folder per spike, its outcome file a new file (§6.4). |
 
 ### 6.2 Conflict-free layout for multi-actor spaces
@@ -356,15 +369,29 @@ project's notes out of another project's session unless asked.
 The tool using a space decides which of its files are mutable and who owns
 them. The SWE Pod's rules are in its own spec.
 
-### 6.3 The librarian
+### 6.3 The librarian, when a space has one
 
-Every space but scratch has exactly one librarian per mesh, its only mesh
-writer, and one librarian may manage several spaces. Today the mesh's
-`mesh.librarian` manages core and lore, filing into `spaces/core` and `spaces/lore`
-through `space-librarian`; the registry names the librarian of every other
-mounted rw space, by default that same `mesh.librarian`. A second librarian, with a
-role named `mesh.librarian.<label>`, is added only when some spaces should be managed
-from another node. For each space it manages, the librarian:
+A librarian is an optional gatekeeper, not a requirement. `spaces.yaml` says,
+per space, whether one is wanted (§4.3):
+
+- **Open** (`librarian: none`, the default for a small mesh). Any agent of the
+  mesh writes the space like any other repo: it files its own records through
+  the `space-librarian` skill, which runs the profile, reference and id checks,
+  commits one record per commit, rebases on the space's tip, re-checks, and
+  pushes. The skill is the safety; no role is. A mesh task's executor still
+  writes no space: the node that claimed the task files what it returned
+  (PROTOCOL §5.1). An agent that cannot push to the space (no git-gate
+  allowlist entry or no credentials on its node) posts a `library.submit` to
+  `mesh.librarian` instead, and the holder files it as any other agent would.
+- **Gatekept** (`librarian: <role>`). The holder of that role is the space's
+  only mesh writer; every other agent submits. One librarian may manage
+  several spaces. A second librarian, with a role named
+  `mesh.librarian.<label>`, is added only when some spaces should be managed
+  from another node.
+
+The `mesh.librarian` role exists either way: it drains the submission queue,
+runs the archive sweep (PROTOCOL §9) and the ingress duties. Only its write
+monopoly is opt-in. For each space it gatekeeps, the librarian:
 
 - Files the records other mesh agents deliver to their own outbox: in the
   space's submodule, on `main`, one commit per transition, then a push to the
@@ -376,7 +403,8 @@ from another node. For each space it manages, the librarian:
 - Checks every outgoing record against the space's header profile and
   reference policy, and refuses one that names a host, a node id, a home path,
   or cites a narrower space.
-- Is the only node that needs push credentials for the space.
+- Is the only node that needs push credentials for the space. (In an open
+  space, every node that writes it needs them.)
 
 ### 6.4 Scratch
 
@@ -411,8 +439,8 @@ library: no record is filed in it, and nothing in it is a record.
   <optional reason, one paragraph>
   ```
 
-- **End and removal in one commit.** The content is filed first, through the
-  space's librarian. Then one commit removes every file of the spike's folder
+- **End and removal in one commit.** The content is filed first, as a record
+  in its space (§6.3). Then one commit removes every file of the spike's folder
   and adds its outcome file, so the folder never outlives its outcome and no
   outcome points at a folder still there. `mesh-scratch` refuses to end a
   spike whose folder holds untracked, modified or staged files or no tracked
@@ -439,7 +467,7 @@ library: no record is filed in it, and nothing in it is a record.
   not rewrite (§9 step 3).
 - **Sync.** Nodes pull scratch's tip like any other cloned space (§4.2). The
   operator's sync tool may check scratch in and push it, the one space it
-  commits; it never commits a space that has a librarian.
+  commits; it never commits a library space.
 
 ## 7. Routing knowledge between spaces
 
@@ -465,13 +493,13 @@ direction, or promote (§3.2).
 | Create | Create the repo with its `space.yaml`. |
 | Mount | Manual, by the operator: `git submodule add` under `spaces/`, set `branch` and `ignore` (§4.2), add the `spaces.yaml` entry, commit the bus. Nodes initialize it on first need. |
 | Load | Per session, per task, or by the registry default (§5). |
-| Hand off | Ownership changes in `space.yaml` (`owners`); this mesh's librarian stops writing; core keeps a pointer note. The space itself carries everything else. |
+| Hand off | Ownership changes in `space.yaml` (`owners`); this mesh stops writing; core keeps a pointer note. The space itself carries everything else. |
 | Retire (unmount) | Unlink the submodule: `git submodule deinit` and `git rm` the path, and remove the `spaces.yaml` entry. The space's repo is untouched and can be mounted again. Records that cited the space keep their qualified ids and stop resolving on this mesh. |
 | Archive | Mark `retention` terminal in `space.yaml`; the repo is read-only by convention. |
 
 A second mesh is made by cloning one (Agent Mesh). Mounts are per mesh, so the
 same shared lore or project space can be mounted by several meshes. Each mesh is
-one actor, writing through its own librarian for that space. Meshes never read
+one actor, writing through its own librarian for that space when it has one. Meshes never read
 each other's core or personal lore.
 
 **Repo names.** A repo is named by its scope. A repo that belongs to one mesh
@@ -539,10 +567,11 @@ version has.
 
 1. **PROTOCOL §3:** `spaces/` submodules and `spaces.yaml` in the layout; the
    writer table gives `spaces.yaml` to the operator and each space's contents to
-   its librarian, in the space's own repo; since §9 step 3, core, lore and
+   its librarian, or to any agent when the space is open, in the space's own
+   repo; since §9 step 3, core, lore and
    scratch in place of the bus's own library and scratch folders.
-2. **PROTOCOL §7:** spaces above categories; one librarian per space, one
-   librarian for several spaces allowed.
+2. **PROTOCOL §7:** spaces above categories; at most one librarian per space,
+   opt-in, one librarian for several spaces allowed.
 3. **PROTOCOL §12:** restate the plane boundary as the visibility rule (§3.2).
 4. **Ids:** qualified cross-space ids with optional commit pin; collision-free
    ids in multi-actor spaces.
@@ -551,8 +580,8 @@ version has.
 6. **Loading:** the bootstrap guidance loads core and lore; the per-session
    loaded set, the `active` default and the task `project` field; the catalog
    and the library search span loaded spaces.
-7. **Git gate:** librarian commits inside `spaces/<path>`, and agents' commits
-   in scratch, count as routine mesh traffic, as library writes in the bus did
+7. **Git gate:** commits inside `spaces/<path>`, by a librarian or by any
+   agent of an open space or scratch, count as routine mesh traffic, as library writes in the bus did
    before the split. Gitlink bumps are checkpoints only.
 8. **Operator guidance:** registered submodules under `spaces/` are the
    exception to "never clone a git repo into the bus", and space gitlinks fall

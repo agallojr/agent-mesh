@@ -40,7 +40,8 @@ sh <skill dir>/spike.sh end <spike> (--filed <space id>/<record id> |
     --spawned proj:<name> | --abandoned) [--why <text>] [--root <scratch root>]
 ```
 
-File the content first (through `space-librarian` for core or lore), then end
+File the content first (through `space-librarian`, or a submission when the
+space is gatekept by a role you do not hold), then end
 the spike. `end` writes `<spike>.outcome.md` at the scratch root and prints
 five `RUN` lines: remove the folder, add the outcome file, commit both, pull
 with rebase and autostash, push. The one commit removes every file of the

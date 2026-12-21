@@ -931,6 +931,17 @@ has_role() {  # has_role <role>: 0 when AGENT_ROLES holds <role>
     return 1
 }
 
+writes_space() {  # writes_space <id>: 0 when this node files into the space:
+    # spaces.yaml lists it librarian none (open), or names a role it holds.
+    # With no entry, the old default: the mesh.librarian node.
+    _l=$(grep -E "id:[[:space:]]*$1[[:space:]]*[,}]" "$BUS/spaces.yaml" \
+        2>/dev/null | sed -n 's/.*librarian:[[:space:]]*\([^,} ]*\).*/\1/p' |
+        sed -n 1p)
+    [ -n "$_l" ] || _l=mesh.librarian
+    [ "$_l" = none ] && return 0
+    has_role "$_l"
+}
+
 # ------------------------------------------------------------ before items
 
 item_git_lfs() {
@@ -1210,12 +1221,11 @@ the bus repo's URL"
     [ -n "$ORIGIN" ] && item_write "$ORIGIN"
     l_url=$(space_url tmp)
     [ -n "$l_url" ] && item_write "$l_url"
-    if has_role mesh.librarian; then
-        for l_x in core lore; do
-            l_url=$(space_url "$l_x")
-            [ -n "$l_url" ] && item_write "$l_url"
-        done
-    fi
+    for l_x in core lore; do
+        writes_space "$l_x" || continue
+        l_url=$(space_url "$l_x")
+        [ -n "$l_url" ] && item_write "$l_url"
+    done
 
     helper gate spaces/core spaces/lore spaces/tmp
 

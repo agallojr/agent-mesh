@@ -1,13 +1,14 @@
 ---
 name: space-librarian
-description: File records into a memory space (a Project Space, core, lore or any other rw space with a librarian) after the header-profile, reference and id checks, one commit per record, pushed to the space's main; in integrate mode, a change's renames and edits in one commit. Invoke when a librarian node files records into a space that spaces.yaml assigns to its role, when a session with no bus files a record into a space checkout, when a change's lead files its integrate update, or when someone asks to file, check or desk-run records for a space.
+description: File records into a memory space (a Project Space, core, lore or any other rw library space) after the header-profile, reference and id checks, one commit per record, pushed to the space's main; in integrate mode, a change's renames and edits in one commit. Invoke when any agent files records into an open space (spaces.yaml lists it librarian none), when a librarian node files records into a space that spaces.yaml gatekeeps with its role, when a session with no bus files a record into a space checkout, when a change's lead files its integrate update, or when someone asks to file, check or desk-run records for a space.
 allowed-tools: Read, Write, Bash, Grep, Glob
 ---
 
 # space-librarian: file records into a memory space
 
-A memory space (the memory-spaces design) is a git repo of records with one
-writer per mesh, its librarian. This skill is that writer. It is given a space
+A memory space (the memory-spaces design) is a git repo of records. This skill
+is how any writer files into one, whether the space is open to every agent of
+the mesh or gatekept by a librarian; the checks, not a role, keep it sound. It is given a space
 root and record files, checks each record, and files the ones that pass: one
 commit per record, pushed to the space's `main`. A change's integrate is the
 one exception, filed in one commit in integrate mode (section 3). It needs no
@@ -15,10 +16,16 @@ bus.
 
 ## Who runs it
 
-- **On a mesh.** A mesh librarian uses this skill for every rw space that
-  `spaces.yaml` assigns to its role: each entry with `access: rw` and its role
-  in `librarian:`. It never writes a space listed `access: ro`. To list the
-  spaces a role files (one-line entries, as the registry is written):
+- **On a mesh, open space.** For an `access: rw` entry whose `librarian:` is
+  `none` (other than scratch), any agent of the mesh runs this skill on its
+  own checkout, as it would commit to any other repo. Concurrent writers are
+  safe: step 3 rebases and re-checks each id before the push.
+- **On a mesh, gatekept space.** A mesh librarian uses this skill for every rw
+  space that `spaces.yaml` assigns to its role: each entry with `access: rw`
+  and its role in `librarian:`; no other agent files there. Nothing writes a
+  space listed `access: ro`. To list the spaces a role files (one-line
+  entries, as the registry is written; use `none` as the role for the open
+  ones):
 
   ```sh
   grep -E 'access:[[:space:]]*rw' <bus root>/spaces.yaml |
@@ -35,8 +42,8 @@ hand it over, is the caller's job.
 ## Core, lore and scratch
 
 - **Core and personal lore** (`spaces/core`, `spaces/lore`) are private,
-  single-writer spaces with the `mesh` header profile, filed by the mesh
-  librarian like any other space it is assigned. Their records may name
+  single-writer (one mesh) spaces with the `mesh` header profile, filed by
+  any agent when open or by their librarian when gatekept. Their records may name
   agents, hosts and paths, so the profile check is not run there. A new id
   may keep the per-day counter form `<prefix>-<YYYYMMDD>-<NNNN>`. A bare id
   cited in one also resolves in the other, when the bus mounts both. The
@@ -44,8 +51,8 @@ hand it over, is the caller's job.
   this skill does not file it.
 - **Scratch** (`spaces/tmp`, `kind: scratch`) is listed `librarian: none`:
   it has no librarian, and any agent of the mesh writes it, through the
-  `mesh-scratch` skill. This skill never files into a `librarian: none`
-  space, and the listing above never shows one. Scratch is not library:
+  `mesh-scratch` skill. This skill never files into a `kind: scratch`
+  space. Scratch is not library:
   what a spike yields reaches a space as a new record, filed through this
   skill like any other, and a shareable space refuses a record that cites
   scratch (section 1, reference).

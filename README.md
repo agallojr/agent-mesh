@@ -28,9 +28,10 @@ it, exactly one claims each task.
   mesh roles below, one node each, or none. Pod roles (`swe.*`) come from
   the task (`pod_role:`), never from a node's setup, and the operator's own
   roles (`user.*`) are agents kept in core, not node roles.
-- **`mesh.librarian`** - one node. Checks every record and files it; each
-  space has one writer, its librarian. It also sweeps finished task traffic
-  into `_archive/`, its sole writer.
+- **`mesh.librarian`** - one node. Sweeps finished task traffic into
+  `_archive/`, its sole writer, and files the submissions queued for it. It
+  is the only writer of a space only when `spaces.yaml` makes it that space's
+  gatekeeper; by default a space is open to every agent.
 - **`mesh.email-monitor`** - one node. Turns mail to the librarian's mailbox
   into library submissions.
 
@@ -80,8 +81,10 @@ The bus mounts memory spaces under `spaces/`, each its own repo:
 | scratch, `spaces/tmp` | work in progress, one folder per spike; any agent writes it, with no librarian |
 | `proj:<name>` | one project's records. The operator mounts it by hand and lists it in `spaces.yaml`; a node clones it only when something first needs it |
 
-Each space has one writer, its librarian, which runs the `space-librarian`
-skill: it checks each record's profile, references and id, then commits it
-alone. Records are small text; heavy payloads stay outside and are referenced
+Every record is filed through the `space-librarian` skill: it checks the
+record's profile, references and id, then commits it alone. Who runs it is
+set per space in `spaces.yaml`: any agent of the mesh when the space is open
+(`librarian: none`, the default), or only its librarian when you make it the
+gatekeeper. Records are small text; heavy payloads stay outside and are referenced
 by pointer. Scratch belongs to one mesh, but core, lore and project spaces
 carry no mesh name, so they can be handed on or used without the mesh. 

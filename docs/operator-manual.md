@@ -278,13 +278,16 @@ Add the registry line under `spaces:` in `/abs/bus/spaces.yaml` (an empty
 `spaces: []` becomes `spaces:` followed by the line):
 
 ```yaml
-  - {id: proj:<name>, path: spaces/proj-<name>, access: rw, librarian: mesh.librarian}
+  - {id: proj:<name>, path: spaces/proj-<name>, access: rw, librarian: none}
 ```
 
-`access` is `rw` when this mesh writes the space, through its librarian, and
-`ro` when it only reads it. `mesh.librarian` names the role that files records into
-the space: the mesh's `mesh.librarian` by default, or a `mesh.librarian.<label>` role if
-another node should manage this space. Then commit and push the mount:
+`access` is `rw` when this mesh writes the space and `ro` when it only reads
+it. `librarian: none` leaves the space open: any agent of the mesh files into
+it through `space-librarian`, as it would commit to any other repo. To make a
+librarian its gatekeeper and only writer, name the role instead: the mesh's
+`mesh.librarian`, or a `mesh.librarian.<label>` role if another node should
+manage this space. Gatekeep when a curator earns its cost: many nodes, a shared
+space with outside readers, or records you want reviewed before they land. Then commit and push the mount:
 
 ```sh
 git -C /abs/bus add -- .gitmodules spaces/proj-<name> spaces.yaml
@@ -316,12 +319,12 @@ again.
 - **Read:** every pod node needs read access to the space's repo, as does any
   node whose sessions load it. A node without it cannot clone the space, and
   its tasks for that project end `blocked`.
-- **Push:** only the node that holds the space's librarian role gets push
-  credentials for the space. It is the space's only mesh writer, filing
-  through the `space-librarian` skill. No other node pushes to the space.
-  Name the credential in that node's `~/.agent-credentials.env` and nowhere
-  else. The scratch space is the one exception: it has no librarian, and
-  every node of the mesh pushes to it (section 10).
+- **Push:** an open space needs push credentials on every node that files
+  into it; a node without them posts a `library.submit` instead. A gatekept
+  space needs them only on the node that holds its librarian role, its only
+  mesh writer. Name the credential in the node's `~/.agent-credentials.env`
+  and nowhere else. Scratch is always open: every node of the mesh pushes to
+  it (section 10).
 
 **Retire.** Unmount a space without touching its repo, which can be mounted
 again later:
@@ -405,13 +408,15 @@ root. The bus lists the three in `spaces.yaml`:
 
 ```yaml
 spaces:
-  - {id: core, path: spaces/core, access: rw, librarian: mesh.librarian}
-  - {id: lore, path: spaces/lore, access: rw, librarian: mesh.librarian}
+  - {id: core, path: spaces/core, access: rw, librarian: none}
+  - {id: lore, path: spaces/lore, access: rw, librarian: none}
   - {id: tmp, path: spaces/tmp, access: rw, librarian: none}
 ```
 
-`librarian: none` means the space has no librarian, and any agent of this mesh
-writes it; only scratch has it. Each `.gitmodules` entry has `branch = main` and
+`librarian: none` means the space is open: it has no gatekeeper, and any agent
+of this mesh writes it (scratch through `mesh-scratch`, core and lore through
+`space-librarian`). Put `mesh.librarian` there to make the librarian the only
+writer of core or lore. Each `.gitmodules` entry has `branch = main` and
 `ignore = all`, and every node keeps its three checkouts on their `main`
 branch, so that each pull follows the space's tip (memory-spaces §4.2).
 
@@ -535,7 +540,8 @@ configured); `filter-repo` (with `--migrating` only); `hook-python` (each hook
 command's interpreter runs and is Python 3.9 or later); `read <url>` for the
 bus's origin, each code submodule and the core, lore and scratch URLs;
 `write <url>` for the bus and scratch on every node, and for core and lore on a
-node whose `AGENT_ROLES` holds `mesh.librarian`; `gate <path> push` (the installed
+node that files into them (open in `spaces.yaml`, or gatekept by a role in its
+`AGENT_ROLES`); `gate <path> push` (the installed
 git gate allows a push in `spaces/core`, `spaces/lore` and `spaces/tmp`);
 `submodule <path>` (each code submodule on `main` with no change; a `WARN`
 when it is detached or behind its fetched `origin/main`);
@@ -852,7 +858,8 @@ The config here is the node's Claude Code config folder:
   product `main` rolls an update out to the whole mesh.
 - **Library** — durable shared knowledge in the core space (categories
   `notes`, `refs`, `workflows`, `runs`) and the personal lore space (`lore`),
-  curated by the holder of the `mesh.librarian` role. `runs` is the durable audit
+  filed by any agent when the space is open, or by the holder of the
+  `mesh.librarian` role when it is gatekept. `runs` is the durable audit
   trail of what executed.
 - **Space** — a git repo of records mounted in the bus under `spaces/`: core,
   lore, scratch, or a project space (sections 8 and 10).

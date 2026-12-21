@@ -44,11 +44,13 @@ its contents.
 
 - **KB** — the core and personal lore spaces, at `spaces/core` (repo
   `<owner>-core`: `notes/ refs/ workflows/ runs/`) and `spaces/lore` (repo
-  `<owner>-lore`: `lore/`) — the durable library, librarian-curated, plus the
+  `<owner>-lore`: `lore/`) — the durable library, plus the
   operator-authored guidance overlay `spaces/core/best-practices.user.md`.
-  Writer split: the librarian role files the records into core and lore
-  through `space-librarian`, in each space's own repo; the operator owns the
-  overlay and commits it in core by hand.
+  Writer split: records are filed into core and lore through
+  `space-librarian`, in each space's own repo, by any agent while the space is
+  open (`librarian: none`) or only by the librarian when `spaces.yaml` makes
+  it the gatekeeper; the operator owns the overlay and commits it in core by
+  hand.
 - **Scratch** — `spaces/tmp` (repo `agent-mesh-<mesh>-tmp`) — the agents'
   work in progress, one folder per spike, written by any agent of this mesh
   with no librarian. Not library, and it belongs to this mesh only.

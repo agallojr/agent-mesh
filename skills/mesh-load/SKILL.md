@@ -24,8 +24,10 @@ or a gitlink, and never stages, commits or pushes, in the bus or in the space.
 Its two `submodule update` commands change only the space's own checkout and
 the bus's local `.git`. The gitlink drift they leave is hidden by
 `ignore = all` and is never committed (memory-spaces §4.2). Mounting is the
-operator's step, by hand. A loaded space is read-only to the session too: its
-records are written only by the space's librarian (memory-spaces §6.3).
+operator's step, by hand. Loading writes nothing to the space either. Its
+records are filed through `space-librarian`: by any agent when `spaces.yaml`
+lists it `librarian: none` (open), else by the librarian it names
+(memory-spaces §6.3).
 
 A mesh task that carries `project: proj:<name>` is loaded the same way by the
 claiming node's poller (PROTOCOL §5, `skills/mesh-on/poller-prompt.md`). This
@@ -80,14 +82,15 @@ git -C <bus root> submodule add -b main <space repo url> spaces/proj-<name>
 git -C <bus root> config -f .gitmodules submodule.spaces/proj-<name>.ignore all
 # In <bus root>/spaces.yaml, add this line under "spaces:" (an empty
 # "spaces: []" becomes "spaces:" followed by the line):
-#   - {id: proj:<name>, path: spaces/proj-<name>, access: rw, librarian: mesh.librarian}
+#   - {id: proj:<name>, path: spaces/proj-<name>, access: rw, librarian: none}
 git -C <bus root> add -- .gitmodules spaces/proj-<name> spaces.yaml
 git -C <bus root> commit -m "mount space proj-<name>"
 git -C <bus root> push origin HEAD
 ```
 
-`access` is `ro` when this mesh only reads the space. `mesh.librarian` names the
-role that files records into it.
+`access` is `ro` when this mesh only reads the space. `librarian: none` leaves
+it open, so any agent files into it; name a role (`mesh.librarian`) instead to
+make that role its gatekeeper.
 
 ## 3. Clone on first need
 
@@ -109,16 +112,15 @@ git -C /abs/bus submodule update --remote --merge -- <path>
 ```
 
 This follows the tip of the space's branch, as the scanner does on each
-cycle once the space is cloned, and keeps any local commit the space's
-librarian has made. If it fails, say so and stop.
+cycle once the space is cloned, and keeps any local commit made in the space. If it fails, say so and stop.
 
 ## 4b. Check a SWE Pod space's access
 
 When the space has a `pod.yaml` (a SWE Pod Project Space) and the bus holds
 swe-pod's `access.sh` at `<bus root>/swe-pod/access.sh`, check this node's
 access to the space and its code repos. Add `--write-space` when this
-node's `AGENT_ROLES` holds the role in the space's `librarian:` entry of
-`spaces.yaml`, and `--write-code` when the load is for a task whose
+node writes the space: its `librarian:` entry in `spaces.yaml` is `none`, or
+names a role this node's `AGENT_ROLES` holds, and `--write-code` when the load is for a task whose
 `pod_role:` is a pod role that writes code (`swe.build` or `swe.doc`), or for
 the session of the space's lead, which makes the change branches. Pod roles
 come from the task or the session, never from a node's roles:
@@ -156,8 +158,9 @@ done
 
 From now on the space is in this session's search scope: "consult the
 library" covers its records as well as core and lore, by the same grep over
-front-matter. Tell the user the space is loaded, and that it is read-only
-here. Anything to file in it goes to the space's librarian.
+front-matter. Tell the user the space is loaded, and whether it is open (file
+into it through `space-librarian`) or gatekept (anything to file in it goes to
+its librarian).
 
 ## 6. Record the loaded set
 

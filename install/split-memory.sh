@@ -744,8 +744,8 @@ add_entries() {  # append the missing registry entries under spaces:
   local y=$BUS/spaces.yaml e x
   [ -f "$y" ] || printf 'spaces: []\n' > "$y"
   e=; x="access: rw, librarian:"
-  listed core || e="$e- {id: core, path: spaces/core, $x mesh.librarian}$NL"
-  listed lore || e="$e- {id: lore, path: spaces/lore, $x mesh.librarian}$NL"
+  listed core || e="$e- {id: core, path: spaces/core, $x none}$NL"
+  listed lore || e="$e- {id: lore, path: spaces/lore, $x none}$NL"
   listed tmp || e="$e- {id: tmp, path: spaces/tmp, $x none}$NL"
   [ -n "$e" ] || return 0
   registry_ok ||
