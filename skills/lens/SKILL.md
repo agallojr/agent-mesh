@@ -1,6 +1,6 @@
 ---
 name: lens
-description: Run one or more biased reviewer lenses (the operator's user roles that review, e.g. skeptic) over a target file, note, or result, in parallel, each in its own subagent, then collect a side-by-side panel. Invoke when the user types /lens or asks for a lens / skeptic / panel review of a result.
+description: Run one or more biased reviewer lenses (the operator's lenses, e.g. qc-skeptic) over a target file, note, or result, in parallel, each in its own subagent, then collect a side-by-side panel. Invoke when the user types /lens or asks for a lens / skeptic / panel review of a result.
 allowed-tools: Read, Bash, Glob, Grep, Task, Write
 ---
 
@@ -18,7 +18,7 @@ restate it.
   session is in).
 - Available lenses: the user roles that review, each a folder
   `<REPO_PATH>/spaces/core/roles/<name>/` whose `agent.md` description's first
-  sentence ends in `lens.` (so `skeptic` and `qc-skeptic`, not `researcher`).
+  sentence ends in `lens.` (so `qc-skeptic`, not `researcher`).
   The product ships none. `all` means every one. Unknown name: list the
   available ones and stop.
 - Targets to absolute paths; confirm each exists.
