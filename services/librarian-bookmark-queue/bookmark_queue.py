@@ -81,7 +81,11 @@ def load_refs(refs_dir: str) -> tuple[dict[str, str], dict[str, str]]:
             by_ax.setdefault(re.sub(r"v\d+$", "", ax.group(1)), rid)
         m = re.search(r"^source_path:\s*(\S+)", head, re.M)
         if m:
-            by_url.setdefault(m.group(1).rstrip("/"), rid)
+            url = m.group(1).rstrip("/")
+            by_url.setdefault(url, rid)
+            # A publisher PDF (".../articles/x.pdf") also files its landing page
+            if url.lower().endswith(".pdf"):
+                by_url.setdefault(url[:-4], rid)
     return by_ax, by_url
 
 
