@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Unit test of skills/mesh-on/mesh-roles.sh (project-role-placement plan 2.5,
-# R6.S1): a node's role list less every swe.* entry and every empty one, in
-# order, comma-joined on stdout; one stderr line per dropped pod role; exit 0;
-# and 2 for a usage error.
+# Unit test of skills/mesh-on/mesh-roles.sh (R17): a node's role list less
+# every entry that is not a mesh role (mesh.librarian, mesh.librarian.<label>,
+# mesh.email-monitor), in order, comma-joined on stdout; one stderr line per
+# dropped entry, a pod role's or an unknown role's; exit 0; and 2 for a usage
+# error.
 set -u
 . "$(dirname "$0")/lib.sh"
 unit_setup
@@ -13,22 +14,39 @@ run() {  # run <csv>: sets out, err and rc
   err=$(cat "$T/err")
 }
 
-run librarian,swe.build
-check "librarian,swe.build: stdout librarian" eq "$out" librarian
-check "librarian,swe.build: the stderr line" \
+run mesh.librarian,swe.build
+check "mesh.librarian,swe.build: stdout mesh.librarian" eq "$out" mesh.librarian
+check "mesh.librarian,swe.build: the stderr line" \
   eq "$err" "swe.build is a pod role, which nodes no longer hold"
-check "librarian,swe.build: exit 0" eq "$rc" 0
+check "mesh.librarian,swe.build: exit 0" eq "$rc" 0
 
-run "swe.lead, geworker ,,macworker,swe.doc,worker"
-check "order kept, blanks and spaces dropped" eq "$out" "geworker,macworker,worker"
+run "swe.lead, mesh.email-monitor ,,mesh.librarian.qcfd,swe.doc"
+check "order kept, blanks and spaces dropped" \
+  eq "$out" "mesh.email-monitor,mesh.librarian.qcfd"
 check "one stderr line per pod role, in order" \
   eq "$err" "swe.lead is a pod role, which nodes no longer hold
 swe.doc is a pod role, which nodes no longer hold"
 check "exit 0 with two pod roles" eq "$rc" 0
 
-run librarian,archiver,email-monitor
-check "no pod role: the list as given" eq "$out" "librarian,archiver,email-monitor"
-check "no pod role: no stderr" eq "$err" ""
+run mesh.librarian,mesh.email-monitor
+check "only mesh roles: the list as given" \
+  eq "$out" "mesh.librarian,mesh.email-monitor"
+check "only mesh roles: no stderr" eq "$err" ""
+
+run "macworker,librarian,mesh.librarian,archiver,email-monitor"
+check "old names dropped" eq "$out" "mesh.librarian"
+check "one unknown-role line per old name, in order" \
+  eq "$err" "macworker is an unknown role
+librarian is an unknown role
+archiver is an unknown role
+email-monitor is an unknown role"
+check "exit 0 with unknown roles" eq "$rc" 0
+
+run "mesh.librarian.,mesh.archiver,user.skeptic"
+check "no other mesh. or user. name is a node role" eq "$out" ""
+check "each named unknown" eq "$err" "mesh.librarian. is an unknown role
+mesh.archiver is an unknown role
+user.skeptic is an unknown role"
 
 run swe.build
 check "only a pod role: empty stdout" eq "$out" ""
@@ -38,9 +56,6 @@ check "only a pod role: exit 0" eq "$rc" 0
 
 run ""
 check "an empty list: empty stdout, no stderr, exit 0" eq "$rc:$out:$err" "0::"
-
-run "swe,build.swe,swe-build"
-check "only a swe. prefix is a pod role" eq "$out" "swe,build.swe,swe-build"
 
 bash "$MR" >/dev/null 2>&1; rc=$?
 check "no argument is a usage error" eq "$rc" 2

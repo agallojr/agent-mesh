@@ -260,11 +260,11 @@ mounted space:
 
 ```yaml
 spaces:
-  - {id: core,           path: spaces/core,           access: rw, librarian: librarian}
-  - {id: lore,           path: spaces/lore,           access: rw, librarian: librarian}
+  - {id: core,           path: spaces/core,           access: rw, librarian: mesh.librarian}
+  - {id: lore,           path: spaces/lore,           access: rw, librarian: mesh.librarian}
   - {id: tmp,            path: spaces/tmp,            access: rw, librarian: none}
-  - {id: lore:cfd-group, path: spaces/lore-cfd-group, access: rw, librarian: librarian}
-  - {id: proj:fvm-vqls,  path: spaces/proj-fvm-vqls,  access: rw, librarian: librarian}
+  - {id: lore:cfd-group, path: spaces/lore-cfd-group, access: rw, librarian: mesh.librarian}
+  - {id: proj:fvm-vqls,  path: spaces/proj-fvm-vqls,  access: rw, librarian: mesh.librarian}
 active: [proj:fvm-vqls]       # default active project spaces (§5); not yet read
 ```
 
@@ -360,10 +360,10 @@ them. The SWE Pod's rules are in its own spec.
 
 Every space but scratch has exactly one librarian per mesh, its only mesh
 writer, and one librarian may manage several spaces. Today the mesh's
-`librarian` manages core and lore, filing into `spaces/core` and `spaces/lore`
+`mesh.librarian` manages core and lore, filing into `spaces/core` and `spaces/lore`
 through `space-librarian`; the registry names the librarian of every other
-mounted rw space, by default that same `librarian`. A second librarian, with a
-role named `librarian.<label>`, is added only when some spaces should be managed
+mounted rw space, by default that same `mesh.librarian`. A second librarian, with a
+role named `mesh.librarian.<label>`, is added only when some spaces should be managed
 from another node. For each space it manages, the librarian:
 
 - Files the records other mesh agents deliver to their own outbox: in the

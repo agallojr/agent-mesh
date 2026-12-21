@@ -1210,7 +1210,7 @@ the bus repo's URL"
     [ -n "$ORIGIN" ] && item_write "$ORIGIN"
     l_url=$(space_url tmp)
     [ -n "$l_url" ] && item_write "$l_url"
-    if has_role librarian; then
+    if has_role mesh.librarian; then
         for l_x in core lore; do
             l_url=$(space_url "$l_x")
             [ -n "$l_url" ] && item_write "$l_url"

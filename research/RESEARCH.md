@@ -2,9 +2,12 @@
 
 - version: research-layer@1 (2026-12-17)
 - single source for the research layer: its files, categories, record
-  formats and checks. `researcher.md` (the role, beside this file) points
-  here and does not restate it; `research-views.py` builds the views (§7)
-  and runs the checks (§6) over a space.
+  formats and checks. The role that works it, `user.researcher`, is the
+  operator's own and lives in core, at
+  `<bus>/spaces/core/roles/researcher/agent.md` (agent `user-researcher`);
+  it points here and does not restate it. `research-views.py` builds the
+  views (§7) and runs the checks (§6) over a space. The product ships no
+  researcher role.
 
 A Project Space is a project's memory. Any space may carry a research layer,
 a SWE Pod layer, both or neither, above the base every space has
@@ -19,15 +22,15 @@ that later builds code adds the pod layer; nothing here moves.
 | `research.yaml` | manifest | the operator |
 | `CHARTER.md` | mutable, one owner | the operator; changes are decision records |
 | `STATUS.md`, `FINDINGS.md` | generated views | anyone may regenerate; never edited by hand |
-| `sources/src-<id>-<slug>.md` | one per source | researcher |
-| `surveys/svy-<id>-<slug>.md` | one per survey pass | researcher |
-| `findings/fnd-<id>-<slug>.md` | one claim per file | researcher; never edited once verified |
-| `verifications/ver-<id>-<slug>.md` | one per event | researcher, not the finding's extracting session |
-| `appraisals/apr-<id>-<slug>.md` | one per event | researcher |
-| `syntheses/syn-<id>-<slug>.md` | one per version | researcher; a new version supersedes |
-| `questions/oq-<id>-<slug>.md` | one per open question | researcher |
-| `reports/rpt-<id>-<slug>.md` | one per report | researcher |
-| `journal/jnl-<id>.md` | one per work session | researcher |
+| `sources/src-<id>-<slug>.md` | one per source | `user.researcher` |
+| `surveys/svy-<id>-<slug>.md` | one per survey pass | `user.researcher` |
+| `findings/fnd-<id>-<slug>.md` | one claim per file | `user.researcher`; never edited once verified |
+| `verifications/ver-<id>-<slug>.md` | one per event | `user.researcher`, not the finding's extracting session |
+| `appraisals/apr-<id>-<slug>.md` | one per event | `user.researcher` |
+| `syntheses/syn-<id>-<slug>.md` | one per version | `user.researcher`; a new version supersedes |
+| `questions/oq-<id>-<slug>.md` | one per open question | `user.researcher` |
+| `reports/rpt-<id>-<slug>.md` | one per report | `user.researcher` |
+| `journal/jnl-<id>.md` | one per work session | `user.researcher` |
 
 Every file is written to the space by its librarian (memory-spaces §6.3).
 Ids are `<prefix>-<YYYYMMDDTHHMMZ>-<4 hex>` (memory-spaces §3.4).

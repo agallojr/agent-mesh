@@ -80,13 +80,13 @@ git -C <bus root> submodule add -b main <space repo url> spaces/proj-<name>
 git -C <bus root> config -f .gitmodules submodule.spaces/proj-<name>.ignore all
 # In <bus root>/spaces.yaml, add this line under "spaces:" (an empty
 # "spaces: []" becomes "spaces:" followed by the line):
-#   - {id: proj:<name>, path: spaces/proj-<name>, access: rw, librarian: librarian}
+#   - {id: proj:<name>, path: spaces/proj-<name>, access: rw, librarian: mesh.librarian}
 git -C <bus root> add -- .gitmodules spaces/proj-<name> spaces.yaml
 git -C <bus root> commit -m "mount space proj-<name>"
 git -C <bus root> push origin HEAD
 ```
 
-`access` is `ro` when this mesh only reads the space. `librarian` names the
+`access` is `ro` when this mesh only reads the space. `mesh.librarian` names the
 role that files records into it.
 
 ## 3. Clone on first need

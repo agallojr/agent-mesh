@@ -183,7 +183,7 @@ lstatus() {  # lstatus <task id> <agent id> <state>
 P=proj:unit-pod
 ltask classes/linux-server 20261029T1417-0001 2026-10-29T14:17:20Z task.request $P  # 2800 s
 ltask classes/linux-server 20261029T1420-0001 2026-10-29T14:20:40Z task.request $P  # 2600 s
-ltask roles/swe.test 20261029T1300-0001 2026-10-29T13:00:00Z task.request $P        # claimed, dead owner
+ltask roles/mesh.librarian 20261029T1300-0001 2026-10-29T13:00:00Z task.request $P        # claimed, dead owner
 lstatus 20261029T1300-0001 dead1 running
 ltask classes/linux-server 20261029T1301-0001 2026-10-29T13:01:00Z task.request $P  # accepted, dead
 lstatus 20261029T1301-0001 dead1 accepted
@@ -202,7 +202,7 @@ ltask dead1 20261029T1203-0001 2026-10-29T12:03:00Z task.request $P             
 snap5() { (cd "$R" && find . -type f -exec cksum {} \; | LC_ALL=C sort); }
 before=$(snap5)
 out=$(bash "$MS" "$R" --lost --project $P --now "$NOW"); rc=$?
-expected="ORPHANED 20261029T1300-0001 role:swe.test: running, its node not polling
+expected="ORPHANED 20261029T1300-0001 role:mesh.librarian: running, its node not polling
 ORPHANED 20261029T1301-0001 class:linux-server: accepted, its node not polling
 ORPHANED 20261029T1305-0001 class:linux-server: running, its node not polling
 UNCLAIMED 20261029T1417-0001 class:linux-server: posted 2800 s ago, bound 2700 s"
@@ -251,7 +251,7 @@ sent classes/linux-server 20261029T1308-0001 task.request op-main -  # not a can
 lstatus 20261029T1308-0001 dead1 running
 sent dead1 20261029T1432-0001 task.request op-main 20261029T1308-0001
 out=$(bash "$MS" "$R" --lost --project $P --now "$NOW"); rc=$?
-expected="ORPHANED 20261029T1300-0001 role:swe.test: running, its node not polling
+expected="ORPHANED 20261029T1300-0001 role:mesh.librarian: running, its node not polling
 ORPHANED 20261029T1301-0001 class:linux-server: accepted, its node not polling
 ORPHANED 20261029T1305-0001 class:linux-server: running, its node not polling
 ORPHANED 20261029T1307-0001 class:linux-server: accepted, its node not polling

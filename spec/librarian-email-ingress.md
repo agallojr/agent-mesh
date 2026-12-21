@@ -1,14 +1,14 @@
-# Email ingress (email-monitor role)
+# Email ingress (the mesh.email-monitor role)
 
 **schema_version: 1**
 **Status: draft, v1 — extension to `spec/PROTOCOL.md`**
 
 A second inbound path into the mesh **library**: the holder of a new
-single-holder **`email-monitor`** role watches a Gmail mailbox. A message that is
+single-holder **`mesh.email-monitor`** role watches a Gmail mailbox. A message that is
 provably from an allowed sender **and** carries the shared secret key is treated
 as an instruction. For v1 the only instruction honored is **push a learning** —
 the email-monitor validates the mail, strips the secret, and posts a sanitized
-`library.submit` onto the bus; the `librarian` then drains it into the library
+`library.submit` onto the bus; the `mesh.librarian` then drains it into the library
 exactly as it drains any other submission. Attachments are included.
 
 This is a companion to the existing `services/librarian-ingress/` Worker. That
@@ -24,7 +24,7 @@ read the mailbox and write the library inline. Splitting the mailbox-watcher int
 its own role is strictly better:
 
 - **Least privilege for credentials.** The Gmail OAuth token and the shared
-  secret attach to `email-monitor`, not `librarian`. A node that is *only*
+  secret attach to `mesh.email-monitor`, not `mesh.librarian`. A node that is *only*
   librarian never holds an email credential; the secret has exactly one owner.
 - **The secret never touches the bus by construction.** The email-monitor strips
   the `X-Mesh-Key` line before it composes the `library.submit`, so no bus path,
@@ -157,11 +157,11 @@ every message as hostile until it clears all three checks. Additional hardening:
   the `library.submit`" and "marked read" re-presents the message next cycle; the
   email-monitor MUST therefore be idempotent on the mail's RFC `Message-ID` (see
   §7, step 6) so a re-seen message does not post a duplicate submission.
-- **One mailbox, one email-monitor.** `email-monitor` is a single-holder role
-  (PROTOCOL §2, §10), like `librarian` and `archiver`. Two nodes polling the same
+- **One mailbox, one email-monitor.** `mesh.email-monitor` is a single-holder role
+  (PROTOCOL §2, §10), like `mesh.librarian`. Two nodes polling the same
   mailbox would double-submit; keep exactly one holder.
-- **Co-holding with `librarian`.** On the current deployment one node holds both
-  `email-monitor` and `librarian`, so an emailed learning is read, submitted, and
+- **Co-holding with `mesh.librarian`.** On the current deployment one node holds both
+  `mesh.email-monitor` and `mesh.librarian`, so an emailed learning is read, submitted, and
   curated on the same node in the same cycle. This is a deployment choice, not a
   requirement — the two roles communicate only through the `library.submit`
   queue, so they may live on different nodes (see the attachment coupling in §8).
@@ -253,7 +253,7 @@ working mailbox read — test the data-plane call.
 Two roles, two stages, joined by the `library.submit` queue. Each runs inside the
 existing poll loop (PROTOCOL §8) as a role-specific duty.
 
-### 7a. Email-monitor duty (only if `email-monitor` held and `LIBRARIAN_EMAIL_ENABLED`)
+### 7a. Email-monitor duty (only if `mesh.email-monitor` held and `LIBRARIAN_EMAIL_ENABLED`)
 
 Reuses the node's cadence; `LIBRARIAN_EMAIL_POLL_SEC` may throttle it
 independently if set.
@@ -269,14 +269,14 @@ independently if set.
 4. **Attachments (§8).** Fetch each (≤ `LIBRARIAN_EMAIL_MAX_ATTACH_MB`); route
    text vs. blob; produce pointers for anything that cannot enter the bus.
 5. **Post the `library.submit`.** Compose the message envelope + inline library
-   record header (below) and write it to `tasks/roles/librarian/<ts>-<seq>-<slug>.md`,
+   record header (below) and write it to `tasks/roles/mesh.librarian/<ts>-<seq>-<slug>.md`,
    then `sync` per PROTOCOL §8 (add/commit/push, literal `-C <REPO_PATH>`,
    pull-rebase-retry on rejection). This is an ordinary submission: **no status
    file, no claim** (PROTOCOL §5). The secret is already stripped (step 3), so it
    cannot appear here.
 6. **Idempotency key.** Set `email_message_id: <RFC Message-ID>` in the submission
    header. Before posting, if a `library.submit` for this `email_message_id` was
-   already queued or curated (scan `tasks/roles/librarian/` and a small
+   already queued or curated (scan `tasks/roles/mesh.librarian/` and a small
    `outbox/<email-monitor-id>/.ingested-emails` index the email-monitor maintains),
    skip the post and just mark the mail processed — this closes the
    crash-between-push-and-mark window (§4). See §10 for the librarian's own
@@ -291,7 +291,7 @@ record header, mirroring the Worker path):**
 schema_version: 1
 id: <ts>-<seq>                           # the message id (queue filename stem)
 from: <email-monitor AGENT_ID>
-to: role:librarian
+to: role:mesh.librarian
 type: library.submit
 created: <ISO8601 now>
 category: <X-Mesh-Category | LIBRARIAN_EMAIL_DEFAULT_CATEGORY>
@@ -312,7 +312,7 @@ artifacts: [<attachment pointers…>]       # if any (§8)
 
 ### 7b. Librarian duty — unchanged
 
-The librarian drains `tasks/roles/librarian/` exactly as today (PROTOCOL §7,
+The librarian drains `tasks/roles/mesh.librarian/` exactly as today (PROTOCOL §7,
 poller-prompt): for each `library.submit` it dedupes, validates the header,
 assigns the final `id`, sets any category-specific verification, and files the
 record through `space-librarian`: a lore record as `lore/<id>-<slug>.md` in the
@@ -388,9 +388,9 @@ in the ledger diff like any other bus write.
 
 ## 10. Idempotency and single-writer
 
-- **Two single-holder roles, two writers, no contention.** `email-monitor` is the
+- **Two single-holder roles, two writers, no contention.** `mesh.email-monitor` is the
   sole writer of its own `outbox/**` and the sole poster of these `library.submit`
-  messages; `librarian` remains the sole writer of the core and lore spaces
+  messages; `mesh.librarian` remains the sole writer of the core and lore spaces
   (PROTOCOL §2, §10,
   writer table). Neither writes a path the other owns.
 - **Two at-least-once boundaries collapse to exactly-once:**
@@ -401,9 +401,9 @@ in the ledger diff like any other bus write.
     (its normal submission dedup), so even a duplicate submission yields one
     library record.
 - **No new bus *path* and no `.gitattributes` change.** `library.submit` rides the
-  existing `tasks/roles/librarian/` queue; reject audits ride the existing
+  existing `tasks/roles/mesh.librarian/` queue; reject audits ride the existing
   `outbox/<agent-id>/`; the librarian writes only records in core and lore.
-- **One new role name** (`email-monitor`) registered in `agents/<id>.yaml` like
+- **One new role name** (`mesh.email-monitor`) registered in `agents/<id>.yaml` like
   any other role; no protocol mechanism changes.
 
 ---
@@ -414,17 +414,17 @@ This feature is a new single-holder role plus config, not a new service. Landing
 it touches:
 
 1. **`spec/PROTOCOL.md`** — a short pointer under §7 (the library) noting email as
-   a second ingress: the single-holder `email-monitor` role validates mail and
+   a second ingress: the single-holder `mesh.email-monitor` role validates mail and
    posts a `library.submit`, which the librarian drains unchanged. The
    email-monitor always submits, never writes core or lore — so §7's "only the
    librarian writes the library, no self-submission" rule is unchanged.
-2. **`skills/mesh-on/poller-prompt.md`** — add an `email-monitor` role-specific
+2. **`skills/mesh-on/poller-prompt.md`** — add an `mesh.email-monitor` role-specific
    duty block (the §7a pipeline), guarded by `LIBRARIAN_EMAIL_ENABLED`. The
-   `librarian` duty block is unchanged.
+   `mesh.librarian` duty block is unchanged.
 3. **`templates/*.env.template`** — add the §6 identity keys (non-secret) and the
    two credential **names** (commented, values filled per node, never committed),
-   and note `email-monitor` in the `AGENT_ROLES` comment.
-4. **Guidance** (`guidance/agent-operating.md`) — add `email-monitor` to the
+   and note `mesh.email-monitor` in the `AGENT_ROLES` comment.
+4. **Guidance** (`guidance/agent-operating.md`) — add `mesh.email-monitor` to the
    role-specific duties with a one-paragraph trust model (§3): allowlist is not
    authorization; DKIM/DMARC + secret are; the secret never touches the bus.
 5. **No git-gate change** — the existing blob rejection already enforces §8.
@@ -433,12 +433,12 @@ it touches:
 
 ## 12. Acceptance criteria / test plan
 
-An implementation is correct when, on a node holding `email-monitor` (and, for the
-end-to-end cases, `librarian`) with the duty enabled:
+An implementation is correct when, on a node holding `mesh.email-monitor` (and, for the
+end-to-end cases, `mesh.librarian`) with the duty enabled:
 
 1. **Happy path (end to end).** An email from an allowlisted sender,
    DKIM/DMARC-passing, with the correct `X-Mesh-Key` and a Markdown body, produces
-   a `library.submit` in `tasks/roles/librarian/` (secret stripped), which the
+   a `library.submit` in `tasks/roles/mesh.librarian/` (secret stripped), which the
    librarian files as a new record in core or lore with the §7 header.
    The message is left read + `mesh-processed`. The
    secret appears in **no** file, message, commit, or log.

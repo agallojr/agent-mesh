@@ -2,7 +2,7 @@
 
 Run this once, on a machine with a browser, signed into the ingress mailbox
 (mesh-ingress@518computing.com). It performs the OAuth "installed app" flow for
-the single scope the email-monitor needs (gmail.modify: read + label +
+the single scope the mesh.email-monitor needs (gmail.modify: read + label +
 mark-read) and prints a JSON bundle to paste — value only — into
 ~/.agent-credentials.env as GMAIL_LIBRARIAN_OAUTH. The refresh token in the
 bundle is long-lived for a Workspace *Internal* OAuth app (no 7-day expiry).

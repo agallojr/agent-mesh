@@ -22,7 +22,7 @@ AGENT_ID=a1b2c3
 AGENT_NAME=unit-node
 AGENT_CONTEXT=macos-laptop          # frontier-login | macos-laptop
 POLL_INTERVAL_SEC=60
-AGENT_ROLES=librarian,swe.build
+AGENT_ROLES=mesh.librarian,swe.build
 REPO_PATH=$BUS
 #MESH_POLLER_MODEL=sonnet
 EOF
@@ -47,7 +47,7 @@ check "schema_version" eq "$(field schema_version)" 1
 check "agent_id" eq "$(field agent_id)" a1b2c3
 check "agent_name" eq "$(field agent_name)" unit-node
 check "context" eq "$(field context)" macos-laptop
-check "roles: [librarian] for librarian,swe.build" eq "$(field roles)" "[librarian]"
+check "roles: [mesh.librarian] for mesh.librarian,swe.build" eq "$(field roles)" "[mesh.librarian]"
 check "hostname is set" test -n "$(field hostname)"
 check "platform is set" test -n "$(field platform)"
 check "cwd is the repo" eq "$(field cwd)" "$BUS"
@@ -81,13 +81,13 @@ check "origin has the registration" \
 
 # A model id passed by the session is recorded; a legacy AGENT_ROLE is a
 # one-role list; no credentials file gives an empty list.
-sed -i.bak -e 's/^AGENT_ROLES=.*/AGENT_ROLE=macworker/' "$HOME/.agent-identity.env"
+sed -i.bak -e 's/^AGENT_ROLES=.*/AGENT_ROLE=mesh.librarian/' "$HOME/.agent-identity.env"
 rm -f "$HOME/.agent-identity.env.bak" "$HOME/.agent-credentials.env"
 sleep 1
 out=$(MESH_SESSION_MODEL=claude-opus-5-5 bash "$MR" "$BUS"); rc=$?
 check "a second registration exits 0" eq "$rc" 0
 check "model from MESH_SESSION_MODEL" eq "$(field model)" claude-opus-5-5
-check "legacy AGENT_ROLE" eq "$(field roles)" "[macworker]"
+check "legacy AGENT_ROLE" eq "$(field roles)" "[mesh.librarian]"
 check "no credentials file" eq "$(field credentials_available)" "[]"
 check "the second commit holds only the record" \
   eq "$(changed_paths "$BUS" HEAD)" "agents/a1b2c3.yaml"
@@ -115,11 +115,11 @@ for pair in 08:8 09:9 0900:900 0100:100 00:900 007:7; do
 done
 
 # Pod roles are dropped wherever they sit; a list of only pod roles is empty.
-sed -i.bak -e 's/^AGENT_ROLE=.*/AGENT_ROLES=swe.lead, geworker ,swe.doc,macworker/' \
+sed -i.bak -e 's/^AGENT_ROLE=.*/AGENT_ROLES=swe.lead, mesh.email-monitor ,swe.doc,mesh.librarian/' \
   "$HOME/.agent-identity.env"
 rm -f "$HOME/.agent-identity.env.bak"
 bash "$MR" "$BUS" >/dev/null 2>&1
-check "roles: pod roles dropped, order kept" eq "$(field roles)" "[geworker, macworker]"
+check "roles: pod roles dropped, order kept" eq "$(field roles)" "[mesh.email-monitor, mesh.librarian]"
 sed -i.bak -e 's/^AGENT_ROLES=.*/AGENT_ROLES=swe.build/' "$HOME/.agent-identity.env"
 rm -f "$HOME/.agent-identity.env.bak"
 bash "$MR" "$BUS" >/dev/null 2>&1

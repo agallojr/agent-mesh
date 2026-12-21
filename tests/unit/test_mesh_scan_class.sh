@@ -32,31 +32,31 @@ work() { printf 'WORK\n'; printf '%s\n' "$@"; }
 # --- the class queues (R3.S1, R3.S2)
 ls1=$(msg classes/linux-server 20261216T2301-0001-a 20261216T2301-0001 task.request)
 hpc=$(msg classes/hpc-login 20261216T2302-0001-b 20261216T2302-0001 task.request)
-MESH_CLASS=linux-server scan geworker "$ID" 1 1
+MESH_CLASS=linux-server scan mesh.email-monitor "$ID" 1 1
 check "a linux-server node lists the linux-server task, not the hpc-login one" \
   eq "$rc:$out" "0:$(work "$ls1")"
-MESH_CLASS=macos-laptop scan geworker "$ID" 1 1
+MESH_CLASS=macos-laptop scan mesh.email-monitor "$ID" 1 1
 check "a macos-laptop node lists neither" eq "$rc:$out" "5:IDLE"
-scan geworker "$ID" 1 1
+scan mesh.email-monitor "$ID" 1 1
 check "MESH_CLASS unset: no class queue is scanned" eq "$rc:$out" "5:IDLE"
-MESH_CLASS= scan geworker "$ID" 1 1
+MESH_CLASS= scan mesh.email-monitor "$ID" 1 1
 check "MESH_CLASS empty: no class queue is scanned" eq "$rc:$out" "5:IDLE"
 printf '{"state": "accepted", "agent_id": "n2"}\n' > "$BUS/status/20261216T2301-0001.json"
-MESH_CLASS=linux-server scan geworker "$ID" 1 1
+MESH_CLASS=linux-server scan mesh.email-monitor "$ID" 1 1
 check "a claimed class task is not listed" eq "$rc:$out" "5:IDLE"
 rm -f "$BUS/status/20261216T2301-0001.json"
 ls2=$(msg classes/linux-server 20261216T2303-0001-c 20261216T2303-0001 task.cancel)
 lsr=$(msg classes/linux-server 20261216T2304-0001-d 20261216T2304-0001 reply)
-MESH_CLASS=linux-server scan geworker "$ID" 1 1
+MESH_CLASS=linux-server scan mesh.email-monitor "$ID" 1 1
 check "the class queue takes the role queues' test: a cancel yes, a reply no" \
   eq "$rc:$out" "0:$(work "$ls1" "$ls2")"
 rm -rf "$BUS/tasks"
 
 # --- the scanner watches no swe.* role queue (R6.S1)
-lib=$(msg roles/librarian 20261216T2305-0001-e 20261216T2305-0001 task.request)
+lib=$(msg roles/mesh.librarian 20261216T2305-0001-e 20261216T2305-0001 task.request)
 msg roles/swe.build 20261216T2306-0001-f 20261216T2306-0001 task.request >/dev/null
-scan librarian,swe.build "$ID" 1 1
-check "librarian,swe.build: the librarian task only" eq "$rc:$out" "0:$(work "$lib")"
+scan mesh.librarian,swe.build "$ID" 1 1
+check "mesh.librarian,swe.build: the librarian task only" eq "$rc:$out" "0:$(work "$lib")"
 rm -f "$lib"
 scan swe.build "$ID" 1 1
 check "swe.build alone: nothing listed" eq "$rc:$out" "5:IDLE"
@@ -104,7 +104,7 @@ for bad in class:Bad_Class class: class:-lead "class:linux server" class:linux/s
     eq "$rc:$err" "1:mesh-post: invalid class target: $bad"
 done
 out=$(bash "$MP" --type task.request --title "bad class" --body-file "$T/body.md" \
-  --to role:geworker --to class:Bad_Class --repo "$BUS" --from op-main 2>&1); rc=$?
+  --to role:mesh.email-monitor --to class:Bad_Class --repo "$BUS" --from op-main 2>&1); rc=$?
 check "a bad class beside a good target: exit 1" eq "$rc" 1
 check "a bad class writes no file" eq "$(find "$BUS/tasks" -type f | wc -l | tr -d ' ')" "$n0"
 check "and commits nothing" eq "$(g -C "$BUS" rev-parse HEAD)" "$before"

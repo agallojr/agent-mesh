@@ -1,6 +1,6 @@
 """Email-monitor listener: drain the ingress mailbox into library.submit.
 
-Runnable form of the email-monitor role duty (spec/librarian-email-ingress.md).
+Runnable form of the mesh.email-monitor role duty (spec/librarian-email-ingress.md).
 Per cycle: list unread mail under the ingress label, validate each (DKIM/DMARC +
 sender allowlist + shared secret, constant-time), strip the secret, and either
 post a sanitized `library.submit` onto the bus (accept) or a metadata-only reject
@@ -257,7 +257,7 @@ def compose_submit(cfg: Config, p: Parsed, msg_id: str) -> str:
         "schema_version: 1",
         f"id: {msg_id}",
         f"from: {cfg.agent_id}",
-        "to: role:librarian",
+        "to: role:mesh.librarian",
         "type: library.submit",
         f"created: {datetime.now(timezone.utc).isoformat()}",
         f"category: {p.category}",
@@ -340,7 +340,7 @@ def run_once(cfg: Config, token: str, dry: bool) -> None:
             seq += 1
             msg_id = f"{ts}-{seq:04d}"
             submit = compose_submit(cfg, p, msg_id)
-            rel = f"tasks/roles/librarian/{msg_id}-{slugify(p.title)}.md"
+            rel = f"tasks/roles/mesh.librarian/{msg_id}-{slugify(p.title)}.md"
             if dry:
                 print(f"  WOULD write {rel}:")
                 print("  " + submit.replace("\n", "\n  "))

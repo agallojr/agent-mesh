@@ -12,7 +12,7 @@ the poller does not run it. Design: `product/spec/librarian-bookmark-ingress.md`
 
 ## 1. Preconditions
 
-- Read `~/.agent-identity.env`. `AGENT_ROLES` must hold `librarian`; refs are
+- Read `~/.agent-identity.env`. `AGENT_ROLES` must hold `mesh.librarian`; refs are
   filed on mesh-ref's direct-write path. Otherwise say so and stop.
 - The bus is its `REPO_PATH`. Write that literal absolute path into every
   command below (`«REPO»`).
@@ -59,7 +59,7 @@ deletes.
 
 ## 4.5 Finish the librarian pass
 
-Run it once, after the last paper: drain `tasks/roles/librarian/` as the
+Run it once, after the last paper: drain `tasks/roles/mesh.librarian/` as the
 librarian duty says (agent-operating.md), then run the `mesh-archive` skill
 with `--drained`.
 

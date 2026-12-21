@@ -1,6 +1,6 @@
 ---
 name: lens
-description: Run one or more biased reviewer lenses (e.g. skeptic, or a deployment's own) over a target file, note, or result, in parallel, each in its own subagent, then collect a side-by-side panel. Invoke when the user types /lens or asks for a lens / skeptic / panel review of a result.
+description: Run one or more biased reviewer lenses (the operator's user roles that review, e.g. skeptic) over a target file, note, or result, in parallel, each in its own subagent, then collect a side-by-side panel. Invoke when the user types /lens or asks for a lens / skeptic / panel review of a result.
 allowed-tools: Read, Bash, Glob, Grep, Task, Write
 ---
 
@@ -16,9 +16,11 @@ restate it.
 
 - `REPO_PATH` from `~/.agent-identity.env` (fall back to the bus clone this
   session is in).
-- Available lenses: directories under `<REPO_PATH>/product/lenses/` and
-  `<REPO_PATH>/lenses/` (overlay wins on name). `all` means every one.
-  Unknown name: list the available ones and stop.
+- Available lenses: the user roles that review, each a folder
+  `<REPO_PATH>/spaces/core/roles/<name>/` whose `agent.md` description's first
+  sentence ends in `lens.` (so `skeptic` and `qc-skeptic`, not `researcher`).
+  The product ships none. `all` means every one. Unknown name: list the
+  available ones and stop.
 - Targets to absolute paths; confirm each exists.
 - Output dir: `<REPO_PATH>/spaces/tmp/lens/<YYYYMMDDTHHMMZ>-<target-slug>/`, under
   the `lens` spike of the mesh's scratch space. Save or end the spike through the
@@ -27,8 +29,9 @@ restate it.
 ## 2. Fan out
 
 Spawn every requested lens in ONE message, in the background, with
-`subagent_type: lens-<name>` (model: the lens default unless the user named
-one). Each prompt carries: the target absolute path(s), the user's focus text
+`subagent_type: user-<name>` (the installer links each role's `agent.md` as
+`~/.claude/agents/user-<name>.md`; model: the lens default unless the user
+named one). Each prompt carries: the target absolute path(s), the user's focus text
 verbatim if any, and its output path `<out>/<name>.md`. Lenses do not see this
 conversation; pass anything they need.
 

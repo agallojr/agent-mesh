@@ -13,18 +13,24 @@ contaminating each other or the calling session. Drive them with `/lens`.
 
 ## Layout
 
+A lens is one of the operator's own roles, `user.<name>`, kept in core beside
+the operator's guidance. The product ships this contract and the `/lens`
+skill, and no lens of its own.
+
 ```
-product/lenses/
-  README.md              this file; the lens contract (single source)
-  <name>/
-    agent.md             subagent definition (frontmatter + stance)
-    dossier.md           optional: the facts the lens argues from, cited
-                         and dated
-<bus>/lenses/<name>/     optional deployment overlay; same shape, wins on name
+product/lenses/README.md   this file; the lens contract (single source)
+<bus>/spaces/core/roles/<name>/
+  agent.md                 subagent definition (frontmatter + stance); the
+                           description's first sentence ends in "lens."
+  dossier.md               optional: the facts the lens argues from, cited
+                           and dated
 ```
 
-The installer links each `agent.md` to `~/.claude/agents/lens-<name>.md`
-(product first, then bus overlay), so the subagent type is `lens-<name>`.
+The installer links each role's `agent.md` to
+`~/.claude/agents/user-<name>.md`, so the subagent type is `user-<name>`.
+`spaces/core/roles/` also holds user roles that are not lenses, such as
+`researcher`; `/lens` runs only the ones whose description names them a
+lens.
 
 ## Contract — every lens obeys this
 
@@ -99,17 +105,23 @@ answer to each of them.
 
 A dossier can grow into a research space (`product/research/RESEARCH.md`):
 the space's charter carries the stance, its verified findings are the
-dossier, and the lens is the `researcher` running its review practice over
-that space. Its agent is then thin: it loads the researcher role, the
-space's charter and its `FINDINGS.md`, and cites findings by id. A space is
-usually private to a deployment, so such a lens goes in the bus overlay,
-`<bus>/lenses/<name>/`, beside the space it reads.
+dossier, and the lens is `user.researcher` running its review practice over
+that space. Its agent is then thin: it loads the researcher role
+(`spaces/core/roles/researcher/agent.md`), the space's charter and its
+`FINDINGS.md`, and cites findings by id. It is a user role like any other
+lens, in core's `roles/<name>/`.
 
 ## Adding a lens
 
-Copy `skeptic/`, rename it, and rewrite the stance. Add a `dossier.md` in
-the entry format above if the lens argues from fixed facts, or build a
-research space and point a thin agent at it (above).
-Set `name: lens-<name>` in the frontmatter, and re-run the installer link
-step (or `ln -sfn <dir>/agent.md ~/.claude/agents/lens-<name>.md`). Private
-lenses go in `<bus>/lenses/`.
+Make `<bus>/spaces/core/roles/<name>/agent.md`: frontmatter with
+`name: user-<name>`, a `description:` whose first sentence ends in `lens.`
+and says when to use it, the tools it needs (`Read, Grep, Glob, Bash,
+WebSearch, WebFetch, Write`) and `model: inherit`; then a body that loads
+this file first, states the stance (what it distrusts, what it hunts for,
+what it concedes) and says to write only its review, at the path it is
+given. Add a `dossier.md` in the entry format above if the lens argues from
+fixed facts, or build a research space and point a thin agent at it
+(above). The operator writes `roles/` in core by hand, as the guidance
+overlay. Then re-run the installer, or
+`ln -sfn <dir>/agent.md ~/.claude/agents/user-<name>.md`, and run it with
+`/lens <name> <target>`.

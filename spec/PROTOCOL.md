@@ -35,41 +35,46 @@ protocol exists to avoid.
 ## 2. Topology
 
 Peer-to-peer, role-addressed. There is no hub. Every participant is a node that
-holds one or more **roles**; work is addressed to a role, or to an environment
-class, not to a machine, and any node holding that role, or of that class, may
+holds zero or more **roles**; work is addressed to a role, to an environment
+class or to a node, and any node holding that role, or of that class, may
 claim and run it. Nodes may address each other directly — cross-node
 coordination does not pass through any central agent.
 
-A **role** is both a queue (`tasks/roles/<role>/`, which its holders monitor) and
-the unit of addressing. A node may hold many roles; a role may be held by many
-nodes. When several nodes hold the same role they are competing consumers of its
-queue; the accept-as-claim rule (§6, §8) ensures exactly one runs each task.
+A **role** is both a queue (`tasks/roles/<role>/`, which its holder monitors) and
+the unit of addressing. Every role name is dotted and carries its kind:
+`mesh.*` for the mesh's own roles, `swe.*` for SWE Pod roles, `user.*` for the
+operator's own roles (agents defined in core's `roles/`, never node roles).
 
-Roles split by what they write:
+The mesh roles, each held by exactly one node:
 
-- **Per-task-output roles** (e.g. `macworker`, `geworker`) write only
-  their own `outbox/<agent-id>/<task-id>-result.md`, with its `<task-id>-files/`
-  folder when the result returns files (§5.1). Any number of nodes may hold
-  them; fan-out is unbounded and always conflict-free.
-- **Shared-output roles** (e.g. `librarian`, `archiver`) curate a shared namespace
-  (the core and lore spaces, `spaces/core/**` and `spaces/lore/**`, and
-  `_archive/**`). These should be held by exactly one node so
-  their shared writes stay single-writer. This is an operating convention, not a
-  mechanism the mesh enforces — running two holders of a shared-output role risks
-  a textual conflict on the shared path, at the operator's own risk.
-- **Single-holder ingress roles** (e.g. `email-monitor`, see §7 and
-  `spec/librarian-email-ingress.md`) write only their own `outbox/`, but must be
-  held by exactly one node because they drain a shared *external* resource (one
-  mailbox); two holders would double-submit. Same one-holder convention, different
-  reason than shared-output.
+- **`mesh.librarian`** curates a shared namespace: the core and lore spaces
+  (`spaces/core/**`, `spaces/lore/**`), any space whose `librarian:` names it
+  (`mesh.librarian`, or `mesh.librarian.<label>` for a space with a librarian
+  of its own), and `_archive/**`, as the sole writer of the archive sweep
+  (§9). One holder keeps those writes single-writer. This is an operating
+  convention, not a mechanism the mesh enforces — two holders risk a textual
+  conflict on the shared path, at the operator's own risk.
+- **`mesh.email-monitor`** (§7, `spec/librarian-email-ingress.md`) writes only
+  its own `outbox/` and the librarian's queue, but must be held by one node
+  because it drains a shared *external* resource (one mailbox); two holders
+  would double-submit.
+
+Work that is not a mesh duty is addressed to a class or to a node, never to
+a role: a node writes only its own `outbox/<agent-id>/<task-id>-result.md`,
+with its `<task-id>-files/` folder when the result returns files (§5.1).
 
 **Node roles.** A node takes from its own setup (`AGENT_ROLES`, §4.1) only the
-non-project roles: `librarian`, `archiver` and `email-monitor`, each held by
-one node only, and the general worker roles, such as `macworker` and
-`geworker`, which any number of nodes may hold. Pod roles come from the
-task (`pod_role:`, §5), never from a node's setup: the seven SWE Pod roles,
-`swe.spec` to `swe.doc`, are not node roles. A node whose setup still lists
-one drops it, its start report saying so, and watches no queue for it.
+mesh roles. Pod roles come from the task (`pod_role:`, §5), never from a
+node's setup: the seven SWE Pod roles, `swe.spec` to `swe.doc`, are not node
+roles. A node whose setup lists any other name (an old one such as
+`librarian`, or a pod role) drops it, with one start-report line naming it
+(`<role> is an unknown role`, or `<role> is a pod role, which nodes no longer
+hold`), and watches no queue for it.
+
+**A node as an address.** Every node has a direct inbox, `tasks/<agent-id>/`,
+whatever roles it holds. `mesh-post --to <node name>` resolves the
+`agent_name` of `agents/*.yaml` to that inbox; a name no node registers, or
+one two nodes register, is refused, listing the registered names.
 
 **An environment class as an address.** A task may be addressed to an
 environment class, `to: class:<class>`, in `tasks/classes/<class>/`. A node's
@@ -100,7 +105,7 @@ layout before the split working for one change-over period (§3.5).
 BUS ROOT (agent-mesh-<mesh>) — coordination state, mesh configuration, mounts
 /agents/<agent-id>.yaml        self-registration; writer: that agent only
 /tasks/roles/<role>/           role queue; writer: anyone. task.request/query are
-                               claimed (§6); a library.submit to role:librarian
+                               claimed (§6); a library.submit to role:mesh.librarian
                                rides this same queue but is drained, not claimed (§7)
 /tasks/classes/<class>/        class queue; writer: anyone. A task.request there
                                is claimed (§6) by one node whose context is
@@ -116,8 +121,10 @@ BUS ROOT (agent-mesh-<mesh>) — coordination state, mesh configuration, mounts
                                (spec/memory-spaces.md §4.3); writer: the operator
 /spaces/core/                  the core space, repo <owner>-core: the library's
                                notes/, refs/, runs/ and workflows/ (§7), and the
-                               guidance overlay best-practices.user.md (§4.4).
-                               Records: the librarian; the overlay: the operator
+                               guidance overlay best-practices.user.md (§4.4)
+                               and the user roles, roles/<role>/agent.md (§2).
+                               Records: the librarian; the overlay and roles/:
+                               the operator
 /spaces/lore/                  the personal lore space, repo <owner>-lore: the
                                library's lore/ (§7); writer: the librarian
 /spaces/tmp/                   the scratch space, repo agent-mesh-<mesh>-tmp: one
@@ -144,7 +151,7 @@ BUS ROOT (agent-mesh-<mesh>) — coordination state, mesh configuration, mounts
                                writer: operator
 /BUS_LAYOUT                    layout stamp (integer); writer: operator or the
                                upgrading agent (see §3.3)
-/_archive/YYYY-MM/             swept messages and terminal status; writer: `archiver`
+/_archive/YYYY-MM/             swept messages and terminal status; writer: `mesh.librarian`
 /.gitmodules, /product (gitlink)  the code and space mounts; writer: operator
                                only (a code gitlink is bookkeeping, §3.3)
 
@@ -167,19 +174,19 @@ PRODUCT SUBMODULE (agent-mesh) — every node keeps it on main at origin's tip
 | Path | Sole writer |
 |---|---|
 | `agents/<X>.yaml` | X |
-| `tasks/roles/<role>/` | any agent (new files only) |
+| `tasks/roles/<role>/` (`mesh.librarian`, `mesh.email-monitor`) | any agent (new files only) |
 | `tasks/classes/<class>/` | any agent (new files only) |
 | `tasks/<X>/` | any agent **except** X (new files only) |
 | `status/<task-id>.json` | the agent that first accepted (claimed) that task, or the task's sender when it withdrew the task before any claim |
 | `outbox/<X>/` | X (new files only) |
-| `spaces/core/` (`notes/`, `refs/`, `runs/`, `workflows/`) | holder of the `librarian` role, filing each record through the `space-librarian` skill and pushing it in core's own repo, never through the bus |
-| `spaces/core/best-practices.user.md` | the operator, committing and pushing it in core by hand (NOT the librarian, §7) |
-| `spaces/lore/` (`lore/`) | holder of the `librarian` role, through `space-librarian`, in lore's own repo |
+| `spaces/core/` (`notes/`, `refs/`, `runs/`, `workflows/`) | holder of the `mesh.librarian` role, filing each record through the `space-librarian` skill and pushing it in core's own repo, never through the bus |
+| `spaces/core/best-practices.user.md`, `spaces/core/roles/` | the operator, committing and pushing them in core by hand (NOT the librarian, §7) |
+| `spaces/lore/` (`lore/`) | holder of the `mesh.librarian` role, through `space-librarian`, in lore's own repo |
 | `spaces/tmp/` | any agent of this mesh, through the `mesh-scratch` skill, in scratch's own repo; the operator's sync tool may check scratch in and push it too. `spaces.yaml` lists it with `librarian: none` |
 | `memory/<category>`, `memory/best-practices.user.md`, `agent-tmp` | the operator, as the mount writes them: compatibility links (§3.5), never written through |
 | `spaces.yaml` | the operator |
 | `spaces/<path>/` | the mount (its `.gitmodules` entry and gitlink, bumped only as a checkpoint): the operator. The space's contents: the holder of the librarian role `spaces.yaml` names for it, committing and pushing in the space's own repo, never through the bus |
-| `_archive/**` | holder of the `archiver` role |
+| `_archive/**` | holder of the `mesh.librarian` role (the archive sweep, §9) |
 | `workflows/<id>.yaml` | the node that originated that workflow |
 | `skills/<name>/` | the operator (instance skill overlay) |
 | `BUS_LAYOUT` | the operator, or the upgrading agent on a layout bump (§3.3) |
@@ -326,8 +333,8 @@ AGENT_CONTEXT=frontier-login    # scopes lore relevance
 POLL_INTERVAL_SEC=300
 MESH_HEARTBEAT_SEC=900          # optional; heartbeat interval in s, default 900
 MESH_MAX_WORKERS=3              # optional; most tasks run at once, default 3
-AGENT_ROLES=geworker            # comma-separated roles
-REPO_PATH=/ccs/home/agallojr/agent-mesh   # literal absolute path; no $HOME/~
+AGENT_ROLES=                    # comma-separated mesh roles; often none
+REPO_PATH=/srv/agent-mesh   # literal absolute path; no $HOME/~
 ```
 
 `AGENT_ID` is the routing key and appears in paths. Changing it orphans that
@@ -346,11 +353,10 @@ different contexts should treat it as advisory.
 `AGENT_ROLES` is a comma-separated list of the roles this node holds; it is the
 source of the `roles` list in registration (§4.3). Each role is a queue the node
 monitors (`tasks/roles/<role>/`) and the unit senders address. It names only
-non-project roles (§2): `librarian`, `archiver` and `email-monitor`, one node
-each, and the general worker roles, such as `macworker` and `geworker`, any
-number of nodes. Pod roles come from the task
+the mesh roles (§2), `mesh.librarian` (or `mesh.librarian.<label>`) and
+`mesh.email-monitor`, one node each. Pod roles come from the task
 (`pod_role:`, §5), never from a node's setup: `mesh-roles.sh` drops any
-`swe.*` entry, and the start report says so. A lone legacy
+`swe.*` entry and any unknown name, and the start report names each. A lone legacy
 `AGENT_ROLE` is read as a one-role list for back-compat. `REPO_PATH` MUST be a
 literal absolute path (no `$HOME`, `~`, or other expansion) and must appear
 verbatim in the node's `~/.claude/mesh-git-allowlist.txt`, or the git gate denies
@@ -391,10 +397,10 @@ schema_version: 1
 agent_id: a7f3c2
 agent_name: frontier-login
 context: frontier-login
-roles: [geworker]
+roles: []
 hostname: login09.frontier.olcf.ornl.gov
 platform: "Linux 5.14.21 / Cray SLES 15"
-cwd: /ccs/home/agallojr/agent-mesh
+cwd: /srv/agent-mesh
 repo_commit: abc1234
 model: claude-opus-4-8
 poll_interval_sec: 300
@@ -447,7 +453,7 @@ Three fields carry the node's liveness:
     it in the background (the poller asks for the background wherever the
     Agent tool offers it): no heartbeat is written while it runs;
   - poller-side work that spans many model turns between parks, such as
-    publishing many result files, a librarian drain, an archiver sweep or a
+    publishing many result files, a librarian drain, an archive sweep or a
     workflow step.
 
 ### 4.4 Bootstrap guidance chain (well-known location)
@@ -534,19 +540,21 @@ Path (role queue): `tasks/roles/<role>/<timestamp>-<seq>-<slug>.md`
 Path (class queue): `tasks/classes/<class>/<timestamp>-<seq>-<slug>.md`
 Path (direct): `tasks/<target-agent-id>/<timestamp>-<seq>-<slug>.md`
 Filename timestamp is UTC `YYYYMMDDTHHMM`. Messages are immutable once pushed.
-Most work is posted to a role queue; direct inboxes carry replies and
-deliberately targeted sends.
+Most work is posted to a class queue; the mesh role queues carry the mesh's
+own duties (library submissions), and direct inboxes carry replies and sends
+to one node, addressed by its name or id (`mesh-post --to <node name>`
+writes the agent id).
 
 ```markdown
 ---
 schema_version: 1
 id: 20260718T1432-0001
 from: 4b91de
-to: role:geworker
+to: class:frontier-login
 type: task.request
 created: 2026-07-18T14:32:00Z
 priority: normal            # low | normal | high
-credentials: [GH_PAT_RESEARCH]   # to: role:<role>, class:<class> or a bare agent_id
+credentials: [GH_PAT_RESEARCH]   # to: role:mesh.<role>, class:<class> or a bare agent_id
 depends_on: []
 timeout_min: 120
 project: proj:fvm-vqls      # optional: a project memory space (below)
@@ -571,7 +579,7 @@ What to report, and how far to back off before giving up.
 `library.deprecate`. (`library.submit` carries any durable-knowledge record for
 the librarian — a lore note, a workflow record, or any other category; it
 generalizes the older `lore.submit`.) A `library.submit` is posted into the
-`librarian` role queue like any other message, but it is **drained, not
+`mesh.librarian` role queue like any other message, but it is **drained, not
 claimed** — the librarian files it into the core or lore space (§7) and writes
 no `status/<id>.json` for it. The queue is one per role; the message `type` is
 what tells a consumer whether an item is claimable work (`task.request`/`query`)
@@ -880,18 +888,18 @@ breaks a link.
 > write-up is submitted for the librarian to file into core's `workflows/` with a
 > `wf_ref` back to the plan id.
 
-**One writer: the `librarian` role — for the five categories.** Every path under
+**One writer: the `mesh.librarian` role — for the five categories.** Every path under
 the library **categories** — `spaces/lore/lore/`, `spaces/core/notes/`,
 `spaces/core/refs/`, `spaces/core/workflows/`, `spaces/core/runs/` — is written
-solely by the holder of the `librarian` role, for all five, not just lore. The
+solely by the holder of the `mesh.librarian` role, for all five, not just lore. The
 librarian files each record through the `space-librarian` skill, which checks
 it against the space's rules (memory-spaces §6.3), commits it in the space's own
 repo, one commit per record, and pushes it to the space's `main`; it never
-commits the library through the bus. A node that does not hold `librarian` never
-writes those paths; it submits (below). A node that *does* hold `librarian` (a
+commits the library through the bus. A node that does not hold `mesh.librarian` never
+writes those paths; it submits (below). A node that *does* hold `mesh.librarian` (a
 worker that is its own librarian) files them directly and inline, with no
 self-submission. Either way the categories have exactly one writer. (Running two
-`librarian` holders risks a shared-path collision; single-holder is an operating
+`mesh.librarian` holders risks a shared-path collision; single-holder is an operating
 convention, §10.) The one file in core that this rule does **not** cover is the
 guidance overlay `spaces/core/best-practices.user.md`: it is the **operator's**
 file, not a library record and not a librarian-curated category, so the operator
@@ -900,7 +908,7 @@ the five categories; the overlay's single writer is the operator.
 
 **Common record header.** Every library record, in any category, carries a minimal
 header so the records are self-describing (any view can be built from them) and the
-archiver knows what to keep:
+archive sweep knows what to keep:
 
 ```yaml
 ---
@@ -996,7 +1004,7 @@ a token: the call's working directory, moved by any `cd` or `pushd` before it,
 and for git the root of the repo its `-C` names. Use it for lore about a
 place, which `git add -A` run from inside the repo would otherwise slip past.
 A WebFetch call is matched as `WebFetch <url>`. Quote each trigger, and use no
-commas or brackets inside one. Examples: `git commit`, `ssh genode`,
+commas or brackets inside one. Examples: `git commit`, `ssh node-b`,
 `git -C $*|~* add|commit|push`, `git dir=*/bus add -A`, `WebFetch *osti.gov*`.
 
 `trigger_mode` says when the record is shown. It defaults to `hint`:
@@ -1050,19 +1058,19 @@ header:
 ---
 schema_version: 1
 id: channelflow-ingest          # readable slug == the workflow's folder name
-title: Ingest genode's experiment log into the library
+title: Ingest node-b's experiment log into the library
 category: workflows
 project: qtscope-data           # enclosing project folder
 provenance: workflow
 contexts: [linux-server, macos-laptop]
 tags: [librarian, ingest, channelflow]
 related: [lore-20260720-0006]
-discovered_by: 241f3c
+discovered_by: a7f3c2
 ingested_on: 2026-07-20
 wf_ref: [wf-20260720T1954-2ed1] # the live /workflows/<id>.yaml plan(s) this records
-participants: [241f3c, 60ad2c]  # agent ids that took part
-nodes: [macos-laptop, genode]   # hosts involved
-roles: [librarian]              # roles exercised
+participants: [a7f3c2, 4b91de]  # agent ids that took part
+nodes: [macos-laptop, linux-server] # environment classes involved
+roles: [mesh.librarian]            # roles exercised
 started: 2026-07-20T19:54:00Z
 ended: 2026-07-20T20:07:00Z
 outcome: done                   # done | failed | abandoned
@@ -1099,7 +1107,7 @@ title: 48^3 entropy sweep on tier2_48
 category: runs
 provenance: worker
 task_id: 20260721T0400-0001    # the originating task (may later archive/decay)
-agent: 60ad2c                  # executor agent id
+agent: 4b91de                  # executor agent id
 contexts: [linux-server]       # where it ran (environment class / backend)
 tags: [entropy-knee, channelflow, sweep]
 started: 2026-07-21T04:02:40Z  # UTC, from the status transitions
@@ -1147,11 +1155,11 @@ size limit. This keeps a recursive pull of the library from becoming a data-lake
 download while still letting the library hold the reference documents it is
 meant to curate.
 
-**Submission flow (`library.submit`).** A node without the `librarian` role
-drops a `library.submit` message into `tasks/roles/librarian/` — the librarian's
+**Submission flow (`library.submit`).** A node without the `mesh.librarian` role
+drops a `library.submit` message into `tasks/roles/mesh.librarian/` — the librarian's
 ordinary role queue — with the record header inline and its `category` set. This
 is *not* a claim: the submitter writes no `status/<id>.json`, and no node
-competes for it. Each cycle the `librarian` holder scans its queue, and for
+competes for it. Each cycle the `mesh.librarian` holder scans its queue, and for
 every `library.submit` it dedupes, validates the header, assigns the `id`, sets
 any category-specific verification (e.g. lore's `verified_on`), and files the
 record through `space-librarian`: a lore record as `lore/<id>-<slug>.md` in the
@@ -1168,7 +1176,7 @@ submission that one curator drains in bulk. The message `type` carries the
 distinction the path used to.
 
 **Staleness (lore).** A lore note unverified for 90 days is set to
-`confidence: stale` by the `librarian` holder. Stale notes are still surfaced but
+`confidence: stale` by the `mesh.librarian` holder. Stale notes are still surfaced but
 flagged. Re-verification is part of the librarian's job — a wrong operational gotcha
 is worse than no gotcha.
 
@@ -1216,7 +1224,7 @@ when a genuinely new category is being established, state the convention inside
 the first record that uses it.
 
 **Email ingress (second submission source).** Besides nodes and the phone-facing
-ingress Worker, a single-holder **`email-monitor`** role may watch a Gmail
+ingress Worker, a single-holder **`mesh.email-monitor`** role may watch a Gmail
 mailbox and turn an authenticated message into a `library.submit` on the
 librarian queue. It is an ordinary *producer*: it validates the mail (transport
 auth + sender allowlist + shared secret), strips the secret before any bus
@@ -1404,7 +1412,7 @@ loop (poller subagent):
          file) -> claimable work (step 3)
        reply (has in_reply_to; scanner surfaces each once) -> surface it (step 4½)
        library.submit -> not emitted by the scanner; drain-and-curate if you hold
-         librarian (step 6). Never claimed, no status file; non-librarian ignores.
+         mesh.librarian (step 6). Never claimed, no status file; others ignore it.
   3. CLAIM each candidate: write status -> accepted (agent_id = you) and sync.
        On push rejection, pull --rebase and re-check status/<id>.json: if it now
        exists and is not yours, YIELD (another holder claimed it) and move on; else
@@ -1436,10 +1444,10 @@ loop (poller subagent):
        body) via an out-of-band channel -- a parked poller never ends its turn,
        so transcript output is never delivered; a background poller messages its
        main session (SendMessage to main). A reply is information: no status
-       write, no executor, no commit. Never delete it -- the archiver sweep is
+       write, no executor, no commit. Never delete it -- the archive sweep is
        the only cleanup.
-  5. submit any durable knowledge as a library.submit into tasks/roles/librarian/
-  6. if you hold librarian / archiver / a running workflow, run those duties (below)
+  5. submit any durable knowledge as a library.submit into tasks/roles/mesh.librarian/
+  6. if you hold mesh.librarian / a running workflow, run those duties (below)
   7. re-park on the scanner (back to step 0) -- the sleep/re-pull happens inside
      the script while parked, not as an inline model-driven sleep
 ```
@@ -1481,11 +1489,10 @@ upstream `status/<id>.json` and yields if another holder owns it. Never
 `-X ours`, never `-X theirs`, never hand-resolve a textual conflict — the
 agent's job is to re-derive its intended write against current state.
 
-**Role-specific duties (only if you hold the role):** the `librarian` holder drains
-the `library.submit` messages from its own role queue `tasks/roles/librarian/`,
+**Role-specific duties (only if you hold the role):** the `mesh.librarian` holder drains
+the `library.submit` messages from its own role queue `tasks/roles/mesh.librarian/`,
 files them into core and lore through `space-librarian`, curates both, and
-re-verifies stale notes;
-the `archiver` holder runs the retention sweep (§9); a node that originates a
+re-verifies stale notes, and ends each pass with the retention sweep (§9); a node that originates a
 workflow drives it (§8.1). A node holding none of these does none of them.
 
 ### 8.1 Workflow orchestration (any node)
@@ -1543,13 +1550,13 @@ terminal.
 | Agent registrations | overwritten each boot |
 
 Archiving is a `git mv` into `_archive/YYYY-MM/`, performed by the holder of the
-`archiver` role. An agent MUST NOT archive another agent's unprocessed message. A
+`mesh.librarian` role. An agent MUST NOT archive another agent's unprocessed message. A
 `library.submit` follows task-message retention (archive after 3 days); since a
-staffed `librarian` drains its queue every cycle, a submission is normally filed
+staffed `mesh.librarian` drains its queue every cycle, a submission is normally filed
 into core or lore long before that window elapses, so archiving the swept message
 loses nothing (the durable copy lives in core or lore).
 
-**When the sweep runs.** The archiver sweeps at the end of every librarian pass
+**When the sweep runs.** The librarian sweeps at the end of every librarian pass
 (a poller drain, or an operator's ask to file), on the first cycle of its poller
 session, and when the operator asks; it is not left to a schedule, since a
 librarian node may be on the mesh only when its operator is present. The
@@ -1579,7 +1586,7 @@ the archived status; archiving therefore loses no audit, it only clears scratch.
 when. Anyone can confirm the boundary is being held with a read-only check:
 `status/` should contain **no** terminal record whose task message already lives in
 `_archive/`, and `outbox/` no `-files/` folder whose result does. A non-empty result
-means the archiver is behind (or not running).
+means the librarian's sweep is behind (or not running).
 
 Rationale for short task-message retention: filing into core or lore becomes a
 deliberate ritual rather than an afterthought, and the coordination repo stays
@@ -1598,7 +1605,7 @@ applies to the live library, core and lore, only. Do not "tidy" the archive.
 Deferred until an observed failure demands them:
 
 - Enforced uniqueness (election or leases) for shared-output roles. Single-holder
-  is an operating convention; running two `librarian` holders is at your own risk.
+  is an operating convention; running two `mesh.librarian` holders is at your own risk.
 - Automated reaping of dead claimants. Staleness is a read-only query and recovery
   is a manual restart (§6).
 - A heartbeat registry separate from per-task status.

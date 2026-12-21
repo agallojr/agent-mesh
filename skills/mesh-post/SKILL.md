@@ -10,7 +10,8 @@ The mesh is peer-to-peer and role-addressed: no hub. To get work done you drop a
 message into a **role queue** (`tasks/roles/<role>/`) and whichever node holds that
 role claims it; into a **class queue** (`tasks/classes/<class>/`) and one node
 of that environment class claims it; or into a node's **direct inbox**
-(`tasks/<agent_id>/`) to ping or pin work to one node. This skill sends such messages and pushes them. It is the
+(`tasks/<agent_id>/`), addressed by the node's name or id, to ping or pin work
+to one node whatever roles it holds. This skill sends such messages and pushes them. It is the
 operator's SEND verb (`guidance/operator-interface.md`); a node may use it too. It
 writes only the message file(s) it creates — never `status/**`, never anything else.
 
@@ -35,6 +36,9 @@ The script does (every mechanical, error-prone part — do NOT do these by hand)
 - resolves `from` (AGENT_ID from `~/.agent-identity.env`, else `op-main`) and the
   repo path (REPO_PATH, else `--repo`);
 - `git pull --rebase` first;
+- resolves a bare `--to <node name>` to that node's agent id, from the
+  `agent_name` of `agents/*.yaml`; an unknown name, or one two nodes register,
+  exits 1 listing the registered names, and writes nothing;
 - assigns each message a **unique** id `<UTC-YYYYMMDDTHHMM>-<seq>`, where `<seq>`
   avoids every id already used this minute in any queue under `tasks/`, in `status/`, and
   earlier in the same run — so fanning one task out to N targets yields N distinct
@@ -59,14 +63,16 @@ The script does (every mechanical, error-prone part — do NOT do these by hand)
 
 ```bash
 <repo>/product/skills/mesh-post/mesh-post.sh \
-  --to role:macworker --to role:geworker \
+  --to class:linux-server --to node-a \
   --type task.request --title trilinos-spack-build \
   --priority normal --timeout-min 300 \
   --body-file /tmp/mesh-post-body.md
 ```
 
-   Flags: `--to` (repeatable) is `role:<role>`, `class:<class>` or a bare
-   `<agent_id>`; `--type` is
+   Flags: `--to` (repeatable) is `role:<role>` (a mesh role,
+   `role:mesh.librarian`), `class:<class>`, a node's name (its registered
+   `agent_name`) or its `<agent_id>` (a registered node, an existing inbox, or
+   an operator's `op-*` id); `--type` is
    `task.request` | `query` | `reply` | `task.cancel` | `library.submit` | …;
    `--title` is a kebab-case slug; optional `--priority low|normal|high` (default
    normal), `--timeout-min N` (default 120), `--credentials K1,K2` (KEY NAMES only,

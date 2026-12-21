@@ -10,7 +10,7 @@ compatibility_date = "2026-07-01"
 BUS_OWNER = "REPLACE_WITH_BUS_OWNER"
 BUS_REPO = "REPLACE_WITH_BUS_REPO"
 BUS_BRANCH = "main"
-LIBRARIAN_ROLE = "librarian"
+LIBRARIAN_ROLE = "mesh.librarian"
 SENDER_ID = "op-phone"
 # Memory category a note files under when the tool call omits `category`.
 # The library category set is open; the librarian creates it if new.

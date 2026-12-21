@@ -133,19 +133,19 @@ them. When in doubt on one of *these*, ask. For anything else, act.
   ask you to file something (hand off a report, ingest a reference, record a note),
   start right away — spawn a subagent and begin now, rather than dropping a
   `library.submit` for the poller to drain on some later cycle. The batch queue +
-  poller path is for unattended nodes. If this node holds the `librarian` role, the
+  poller path is for unattended nodes. If this node holds the `mesh.librarian` role, the
   subagent writes into `spaces/core/<category>/` or `spaces/lore/lore/` directly, filing
   through `space-librarian` (no self-submission), and the ask is a full librarian
   pass: it also drains the queue and ends with the archive sweep
   (agent-operating.md, librarian);
-  otherwise it posts the submission into `tasks/roles/librarian/` immediately.
+  otherwise it posts the submission into `tasks/roles/mesh.librarian/` immediately.
 - **A configured mesh node obeys mesh conventions continuously.** If this machine
   is set up as a mesh node (it has `~/.agent-identity.env` and the mesh skills), the
   mesh best-practices govern its conduct at all times — interactive or unattended,
   whether or not the `mesh-on` poller is running. The poller only claims and
-  dispatches queued work; it is not the source of the conventions. So a `librarian`
+  dispatches queued work; it is not the source of the conventions. So a `mesh.librarian`
   node behaves as librarian in a live session too (file promptly, write core
-  and lore directly, keep the categories clean); an `archiver` respects the sweep boundary;
+  and lore directly, keep the categories clean, respect the sweep boundary);
   every node consults the library and honors single-writer discipline. "The poller
   isn't on" is not license to drop mesh discipline — being a node is a standing
   property of the machine, not a mode you toggle.

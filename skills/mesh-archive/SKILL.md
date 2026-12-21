@@ -1,6 +1,6 @@
 ---
 name: mesh-archive
-description: Run the archiver's retention sweep of the bus (PROTOCOL section 9) in one step - finished tasks with their status and outbox results, old replies, drained library submissions, orphans and finished workflow records, moved into _archive/YYYY-MM/ in one commit. Invoke at the end of every librarian pass (a poller drain, or an operator's ask to file, drain the queue, mesh-ref or mesh-refq), on the first cycle of a poller session on an archiver node, or when the user asks to archive, sweep or clean up the bus.
+description: Run the librarian's retention sweep of the bus (PROTOCOL section 9) in one step - finished tasks with their status and outbox results, old replies, drained library submissions, orphans and finished workflow records, moved into _archive/YYYY-MM/ in one commit. Invoke at the end of every librarian pass (a poller drain, or an operator's ask to file, drain the queue, mesh-ref or mesh-refq), on the first cycle of a poller session on a mesh.librarian node, or when the user asks to archive, sweep or clean up the bus.
 allowed-tools: Read, Bash
 ---
 
@@ -14,7 +14,7 @@ task, an unclaimed message or an unfiled submission.
 
 ## 1. Preconditions
 
-- Read `~/.agent-identity.env`. `AGENT_ROLES` must hold `archiver`, the sole
+- Read `~/.agent-identity.env`. `AGENT_ROLES` must hold `mesh.librarian`, the sole
   writer of `_archive/` (PROTOCOL section 3). Otherwise run step 2 as a dry
   run only, report it, and stop.
 - The bus is its `REPO_PATH`. Write that literal absolute path as `«REPO»`.

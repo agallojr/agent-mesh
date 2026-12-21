@@ -129,7 +129,7 @@ class EmailMonitorStaging(unittest.TestCase):
             fh.write(text)
 
     def test_git_sync_commits_only_named_paths(self) -> None:
-        sub = "tasks/roles/librarian/20261029T1500-0001-x.md"
+        sub = "tasks/roles/mesh.librarian/20261029T1500-0001-x.md"
         idx = "outbox/em1/.ingested-emails"
         self.write(sub, "---\ntype: library.submit\n---\nbody\n")
         self.write(idx, "<id@example>\n")
@@ -180,7 +180,7 @@ class EmailMonitorStaging(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         accept_paths, reject_paths = calls[0][1], calls[1][1]
         self.assertEqual(len(accept_paths), 2)
-        self.assertTrue(accept_paths[0].startswith("tasks/roles/librarian/"))
+        self.assertTrue(accept_paths[0].startswith("tasks/roles/mesh.librarian/"))
         self.assertEqual(accept_paths[1], "outbox/em1/.ingested-emails")
         self.assertEqual(len(reject_paths), 1)
         self.assertTrue(reject_paths[0].startswith("outbox/em1/"))

@@ -46,10 +46,9 @@ is older than 3.7, as on RHEL 8); the hooks in `~/.claude/settings.json` must
 run under the same one, which `install/install.sh` does. A lone legacy
 `AGENT_ROLE` is read as a one-role list.
 
-A node holds only non-project roles (PROTOCOL §2): `librarian`, `archiver`
-and `email-monitor`, one node each, and the general worker roles, such as
-`macworker` and `geworker`, any number of nodes. Pod roles come
-from the task (`pod_role:`), never from a node's setup. Run, with the literal
+A node holds only the mesh roles (PROTOCOL §2), `mesh.librarian` (which also
+sweeps the archive) and `mesh.email-monitor`, one node each, or none. Pod
+roles come from the task (`pod_role:`), never from a node's setup. Run, with the literal
 list:
 
 ```bash
@@ -58,9 +57,10 @@ list:
 
 Its stdout is this node's roles, `NODE_ROLES`: the registration `roles` list
 and the set of `tasks/roles/<role>/` queues this node monitors. Each stderr
-line (`<role> is a pod role, which nodes no longer hold`) goes in the start
-report (Step 5), verbatim. `AGENT_CONTEXT` is also the node's class address:
-the poller scans `tasks/classes/<AGENT_CONTEXT>/` (PROTOCOL §2, §3.1).
+line (`<role> is a pod role, which nodes no longer hold`, or `<role> is an
+unknown role` for any other name that is not a mesh role, an old one such
+as `librarian` included) goes in the start report (Step 5), verbatim.
+`AGENT_CONTEXT` is also the node's class address: the poller scans `tasks/classes/<AGENT_CONTEXT>/` (PROTOCOL §2, §3.1).
 
 If `~/.agent-identity.env`
 is missing, STOP and tell the user to create it from
@@ -317,9 +317,10 @@ exactly one more line
 on the model asked for (an alias the organization's settings restrict, whose
 notice reads `Model "<value>" is restricted by your organization's settings.
 Using <id> instead.`, or a full id it could not run on), and last the
-`max workers:` line, then one line per pod role the identity file still
-lists, such as `swe.build is a pod role, which nodes no longer hold`. With no
-fallback there is no fallback line, and with no pod role listed no such line.
+`max workers:` line, then one line per pod role or unknown role the
+identity file lists, such as `swe.build is a pod role, which nodes no longer
+hold` or `archiver is an unknown role`. With no fallback there is no fallback
+line, and with only mesh roles listed no such line.
 Polling goes on either way.
 
 **Workers.** The poller does not wait on an executor. At its start it makes a

@@ -1,6 +1,6 @@
 ---
 name: mesh-ref
-description: Ingest one or more URLs into the mesh library as `refs` records, each with a companion summary. Research papers, slide decks, and images are RETRIEVED and stored in core (LFS) with a separate companion metadata/summary record; general web pages are kept as a pointer-only record with the summary in its body. If you hold the `librarian` role the records are written to `spaces/core/refs/` directly; otherwise a `library.submit` is posted for the librarian to promote. Use when a human (operator or node) wants to file a web resource into durable knowledge with a summary. Each URL in a list is handled separately.
+description: Ingest one or more URLs into the mesh library as `refs` records, each with a companion summary. Research papers, slide decks, and images are RETRIEVED and stored in core (LFS) with a separate companion metadata/summary record; general web pages are kept as a pointer-only record with the summary in its body. If you hold the `mesh.librarian` role the records are written to `spaces/core/refs/` directly; otherwise a `library.submit` is posted for the librarian to promote. Use when a human (operator or node) wants to file a web resource into durable knowledge with a summary. Each URL in a list is handled separately.
 allowed-tools: Read, Write, Bash, Glob, Grep, WebFetch, Agent
 ---
 
@@ -20,8 +20,8 @@ URL by whether the source is worth storing:
 Given several URLs, handle each independently — one record (or record + artifact)
 per URL, its own id and summary; a failure on one does not abort the rest.
 
-Core (`spaces/core/**`) has a single writer, the `librarian` role, so there are two execution
-paths (Step 1): hold `librarian` → write to `spaces/core/refs/` directly; otherwise →
+Core (`spaces/core/**`) has a single writer, the `mesh.librarian` role, so there are two execution
+paths (Step 1): hold `mesh.librarian` → write to `spaces/core/refs/` directly; otherwise →
 post a `library.submit` and let the librarian promote it.
 
 ## Inputs
@@ -37,11 +37,11 @@ test -f ~/.agent-identity.env && cat ~/.agent-identity.env || echo "NO_IDENTITY"
 ```
 
 - **Node** (identity present): repo is its `REPO_PATH`; `discovered_by` is its
-  `AGENT_ID`. Direct-write path only if `AGENT_ROLES` includes `librarian`; else the
+  `AGENT_ID`. Direct-write path only if `AGENT_ROLES` includes `mesh.librarian`; else the
   submit path.
 - **Operator interface** (no identity): `discovered_by` is the reserved operator id
   (`op-main`/`op-phone`); repo is the bus clone in this session. An operator never
-  holds `librarian`, so always the submit path (operators may not write core).
+  holds `mesh.librarian`, so always the submit path (operators may not write core).
 
 Confirm git-lfs is available if you will store an artifact: `git lfs version`. If it
 is missing, do not store raw — fall back to a pointer-only record and note it.
@@ -74,7 +74,7 @@ fetch, summarize, assign an id, or write anything. Record it as "already stored:
 `<id>`" for the Step 7 report and move on to the next URL. This runs on BOTH paths;
 even a non-librarian operator can read `spaces/core/refs/` (the session bus clone is a
 full clone), so the grep works before deciding to submit. On the submit path also
-scan `tasks/roles/librarian/` for an unpromoted `library.submit` naming the same
+scan `tasks/roles/mesh.librarian/` for an unpromoted `library.submit` naming the same
 URL and treat that as already-handled too. No hit → proceed to Step 3.
 
 Version note: a hit is a skip even when the stored record pins an older arXiv
@@ -228,7 +228,7 @@ the authoring model is unknown (a legacy record), omit the field.
 
 ## Step 5 — write it (per path)
 
-**Direct-write (you hold `librarian`):**
+**Direct-write (you hold `mesh.librarian`):**
 - Assign `id` = `ref-<UTC-YYYYMMDD>-<NNNN>` — next unused 4-digit seq for that date;
   list `spaces/core/refs/` and scan `ref-<date>-*` filenames (id is the filename prefix,
   §7), max + 1 (`0001` if none today).
@@ -239,8 +239,8 @@ the authoring model is unknown (a legacy record), omit the field.
   companion `.md`. Set `source_path` to the download URL actually fetched.
 - Pointer-only case: write the single `.md`.
 
-**Submit (you do not hold `librarian`):**
-- Write `tasks/roles/librarian/<UTC-YYYYMMDDTHHMM>-<seq>-ref-<slug>.md` as a
+**Submit (you do not hold `mesh.librarian`):**
+- Write `tasks/roles/mesh.librarian/<UTC-YYYYMMDDTHHMM>-<seq>-ref-<slug>.md` as a
   `library.submit`, `category: refs`, with the record header + summary inline and,
   for a retrieve case, `source_path` plus a `retrieve: true` flag so the librarian
   fetches and stores the artifact on promotion (it, not you, writes core).
@@ -248,7 +248,7 @@ the authoring model is unknown (a legacy record), omit the field.
 
 ## Step 6 — commit (plain text) and push
 
-**Direct-write path (you hold `librarian`):** file the records through
+**Direct-write path (you hold `mesh.librarian`):** file the records through
 `space-librarian` in the core space's repo, `/abs/repo/spaces/core`, with
 record paths relative to that repo (`refs/<file>`): the artifact and its
 companion together, and `refs/TAGS.md` if you added a tag to it. It commits
@@ -261,7 +261,7 @@ path, a plain-text message, and the message file, relative to the bus:
 
 ```bash
 /abs/repo/product/skills/mesh-on/mesh-commit.sh /abs/repo \
-  "submit refs library.submit <n> url(s)" tasks/roles/librarian/<file>
+  "submit refs library.submit <n> url(s)" tasks/roles/mesh.librarian/<file>
 ```
 
 It stages and commits only the files named, never a submodule pin, applies the
@@ -275,7 +275,7 @@ there records each submodule's checkout as its pin.
 ## Step 6.5 — finish the librarian pass (direct-write path)
 
 An operator's ask to file a ref is a librarian pass (agent-operating.md,
-librarian). After the last URL, drain `tasks/roles/librarian/` as the
+librarian). After the last URL, drain `tasks/roles/mesh.librarian/` as the
 librarian duty says, then run the `mesh-archive` skill with `--drained`.
 When `mesh-refq` runs this skill for each queued paper, skip this step: it
 runs the pass once, after the last paper. The submit path skips it too.

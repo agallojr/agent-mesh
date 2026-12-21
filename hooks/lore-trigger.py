@@ -30,7 +30,7 @@ fnmatch glob, and `a|b` is an alternation. Tokens match as written or with
 the same call. A pattern `dir=<glob>`, anywhere in the trigger, must match the
 directory the command runs in: the call's cwd, moved by any cd or pushd
 before it, and for git the root of the repo that -C names. WebFetch is
-matched as `WebFetch <url>`. Examples: `git commit`, `ssh genode`,
+matched as `WebFetch <url>`. Examples: `git commit`, `ssh node-b`,
 `git -C $*|~* add|commit|push`, `git dir=*/bus add -A`,
 `WebFetch *osti.gov*`.
 

@@ -7,7 +7,7 @@
 #
 # usage:
 #   GH_BUS_OWNER=you GH_BUS_REPO=agent-mesh-mymesh \
-#   mesh-post --to role:<role>|<node-id> [--type task.request|query] \
+#   mesh-post --to role:<role>|<node name>|<node-id> [--type task.request|query] \
 #             [--slug kebab-summary] [--priority low|normal|high] [--from op-phone] < body.md
 #
 #   The markdown BODY (Goal / Context / Done when / On failure) is read from stdin;
@@ -24,7 +24,7 @@ SLUG=msg
 TO=""
 
 usage() {
-  echo "usage: mesh-post --to role:<role>|<node-id> [--type task.request|query]" >&2
+  echo "usage: mesh-post --to role:<role>|<node name>|<node-id> [--type task.request|query]" >&2
   echo "                 [--slug kebab] [--priority low|normal|high] [--from id] < body.md" >&2
   exit 2
 }
@@ -46,13 +46,48 @@ done
 [ -n "$REPO" ] || { echo "GH_BUS_REPO not set in env (the bus repo name, e.g. agent-mesh-<mesh>)" >&2; exit 1; }
 [ -n "$TO" ] || usage
 
+API="https://api.github.com/repos/$OWNER/$REPO/contents"
+
+# A bare target is a node: an operator's op-* id, a registered agent id, or a
+# registered agent_name, resolved to its agent id from agents/*.yaml. An
+# unknown name, or one two nodes register, is refused, naming the registered.
+yfield() {  # yfield <key>: the value of a yaml line read on stdin
+  sed -n "s/^$1:[[:space:]]*//p" | head -1 | \
+    sed -e 's/[[:space:]]#.*$//' -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/'
+}
+resolve_node() {
+  local t="$1" f y id name names="" ids="" n=0
+  case "$t" in
+    ""|.|..|*/*|*[[:space:]]*) echo "invalid node target: $t" >&2; exit 1 ;;
+    op-*) NODE_ID="$t"; return 0 ;;
+  esac
+  for f in $(curl -fsS -H "Authorization: Bearer $GH_PAT_RESEARCH" \
+               -H "Accept: application/vnd.github+json" "$API/agents?ref=$BRANCH" \
+             | grep -oE '"name": *"[^"]+\.yaml"' | sed 's/.*"\([^"]*\)"$/\1/'); do
+    y=$(curl -fsS -H "Authorization: Bearer $GH_PAT_RESEARCH" \
+          -H "Accept: application/vnd.github.raw" "$API/agents/$f?ref=$BRANCH")
+    id=$(printf '%s\n' "$y" | yfield agent_id)
+    name=$(printf '%s\n' "$y" | yfield agent_name)
+    [ -n "$name" ] && names="$names${names:+, }$name"
+    [ "$id" = "$t" ] && { NODE_ID="$t"; return 0; }
+    if [ -n "$name" ] && [ "$name" = "$t" ]; then
+      n=$((n+1)); ids="$ids${ids:+, }$id"; NODE_ID="$id"
+    fi
+  done
+  [ "$n" -eq 1 ] && return 0
+  if [ "$n" -gt 1 ]; then
+    echo "ambiguous node name $t (agent ids $ids); registered names: $names" >&2
+  else
+    echo "unknown node $t; registered names: ${names:-none}" >&2
+  fi
+  exit 1
+}
+
 # resolve target directory + to-field
 case "$TO" in
   role:*) ROLE="${TO#role:}"; DIR="tasks/roles/$ROLE"; TOFIELD="role:$ROLE" ;;
-  *)      DIR="tasks/$TO";    TOFIELD="$TO" ;;
+  *)      resolve_node "$TO"; DIR="tasks/$NODE_ID"; TOFIELD="$NODE_ID" ;;
 esac
-
-API="https://api.github.com/repos/$OWNER/$REPO/contents"
 TS="$(date -u +%Y%m%dT%H%M)"
 CREATED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 BODY="$(cat)"

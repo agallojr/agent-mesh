@@ -36,8 +36,8 @@ DENY = ["Bash(sudo)", "Bash(sudo:*)"]
 GIT_DENY = re.compile(r"^Bash\(git (add|commit|push)(:\*| ?\*)?\)$")
 IMPORT = re.compile(r"^@(\S+)\s*$")
 SPACES_BLOCK = """spaces:
-  - {id: core, path: spaces/core, access: rw, librarian: librarian}
-  - {id: lore, path: spaces/lore, access: rw, librarian: librarian}
+  - {id: core, path: spaces/core, access: rw, librarian: mesh.librarian}
+  - {id: lore, path: spaces/lore, access: rw, librarian: mesh.librarian}
   - {id: tmp, path: spaces/tmp, access: rw, librarian: none}
 """
 

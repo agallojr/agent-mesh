@@ -292,11 +292,14 @@ while IFS= read -r r <&3; do
     esac
   fi
   if [ -n "$id" ]; then
-    form='[a-z][a-z0-9]*-[0-9]{8}T[0-9]{4}Z-[0-9a-f]{4}'; ev=0
+    form='[a-z][a-z0-9]*-[0-9]{8}T[0-9]{4}Z-[0-9a-f]{4}'; ev=0; nm=
     [ "$WM" = single-writer ] && form="$form|[a-z][a-z0-9]*-[0-9]{8}-[0-9]{4}"
     case "$r" in
       changes/*/evidence/*) ev=1
-        form="$form|ev-[0-9]{8}T[0-9]{4}Z(-T[0-9]+[a-z])?" ;;
+        # ev-<UTC>, or ev-<shard id>-<UTC> for a shard (a task id and one
+        # lowercase letter), the UTC last; the file is named for its id.
+        form="$form|ev-(T[0-9]+[a-z]-)?[0-9]{8}T[0-9]{4}Z"
+        case "$id" in ev-*) nm=$id ;; esac ;;
       decisions/*|handoffs/*) ev=1
         form="$form|[0-9]{8}T[0-9]{4}Z-[a-z0-9][a-z0-9-]*" ;;
     esac
@@ -316,6 +319,7 @@ while IFS= read -r r <&3; do
       if [ "${o#* }" = "$id" ]; then echo "CHECKED $r"; continue; fi
     fi
     if ! printf '%s\n' "$id" | grep -qE "^($form)\$" ||
+       { [ -n "$nm" ] && [ "${r##*/}" != "$nm.md" ]; } ||
        [ -n "$(holders "$id" | others "$r" "$f")" ]
     then echo "REFUSED $r: id line $n"; continue; fi
   fi

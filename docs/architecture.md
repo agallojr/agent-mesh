@@ -55,7 +55,7 @@ its contents.
 - **Other spaces** — project spaces under `spaces/`, mounted by the operator
   and loaded on demand.
 - **MQ** — `agents/ tasks/ status/ outbox/ workflows/ _archive/` — live
-  coordination state. Ephemeral, swept by the archiver, never pinned upward.
+  coordination state. Ephemeral, swept by the librarian, never pinned upward.
 - **Overrides** — the guidance overlay in core and `skills/` at the bus root
   (instance skill overlays; a bus skill with the same name as a product skill
   wins). Prefer skills that read tunables from the guidance overlay;

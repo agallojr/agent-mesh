@@ -8,15 +8,17 @@ operational digest for an interface.
 
 ## The one rule of topology
 
-The mesh is **peer-to-peer and role-addressed** -- there is no hub. You dispatch by
-posting to a **role**, and whichever node holds that role claims and runs the work.
-You address a role, never a machine: you neither decide nor care which node runs
-it. This keeps operators trivial and stateless.
+The mesh is **peer-to-peer** -- there is no hub. You dispatch work to an
+**environment class** (`tasks/classes/<class>/`), and one node of that class
+claims and runs it, so you neither decide nor care which; to a **mesh role**
+(`tasks/roles/mesh.librarian/`, for a library submission); or to **one node by
+its name** (its inbox, `tasks/<agent id>/`), whatever roles it holds. This
+keeps operators trivial and stateless.
 
-Resolve which roles exist (and which nodes hold them) from `agents/*.yaml` -- each
-registration lists a `roles:` field. You post to `tasks/roles/<role>/`; you need a
-specific `agent_id` only to ping one particular node directly (a `query`). Never
-hardcode a machine name; read the ids.
+Resolve the classes, names and roles from `agents/*.yaml` -- each registration
+lists `context:`, `agent_name:` and `roles:`. `mesh-post --to <node name>`
+resolves the name to the agent id for you, and refuses an unknown or
+ambiguous one; by hand, read the id from the registration.
 
 ## Your identity
 
@@ -30,7 +32,7 @@ hardcode a machine name; read the ids.
 
 | You may write | You must never write |
 |---|---|
-| new files in `tasks/roles/<role>/` (requests to a role) | any `status/**` |
+| new files in `tasks/classes/<class>/` and `tasks/roles/<role>/` (requests to a class or a mesh role) | any `status/**` |
 | new files in a node's direct inbox `tasks/<id>/` (to ping it) | any `agents/*.yaml` |
 | (nothing else) | `spaces/core/**`, `spaces/lore/**`, `_archive/**`, `workflows/**` |
 |  | any existing file (messages are immutable once pushed) |
@@ -59,19 +61,23 @@ resolves. This is the same property that lets several writers share `main`.
 The ledger is the source of truth. You reconstruct status from git history, not
 from anyone messaging you -- so an interface being offline loses nothing.
 
-### SEND -- post one request to a role (use the `mesh-post` skill)
+### SEND -- post one request (use the `mesh-post` skill)
 
-The `mesh-post` skill does this for you: give it a role, a type, and the task body,
-and it writes the file and pushes. By hand it is:
+The `mesh-post` skill does this for you: give it a target (`class:<class>`,
+`role:mesh.<role>` or a node's name), a type, and the task body, and it writes
+the file and pushes. By hand it is:
 
 1. `git -C <repo> pull`.
-2. Pick the target `role`. Optionally confirm a holder exists in `agents/*.yaml`
-   (`roles:`) -- an unstaffed queue simply waits until one comes online.
-3. Write a NEW `tasks/roles/<role>/<UTC-YYYYMMDDTHHMM>-<seq>-<slug>.md` with
-   frontmatter per `spec/PROTOCOL.md` §5: `from: op-main` (or `op-phone`),
-   `to: role:<role>`, `type: task.request` for work or `type: query` for a
-   question/status ask, plus `Goal / Context / Done when / On failure`. To ping one
-   specific node instead, address its direct inbox `tasks/<id>/` with `to: <id>`.
+2. Pick the target. Optionally confirm a live node of the class, or the node
+   by name, in `agents/*.yaml` -- an unstaffed queue simply waits until one
+   comes online.
+3. Write a NEW `tasks/classes/<class>/<UTC-YYYYMMDDTHHMM>-<seq>-<slug>.md`
+   with frontmatter per `spec/PROTOCOL.md` §5: `from: op-main` (or
+   `op-phone`), `to: class:<class>`, `type: task.request` for work or
+   `type: query` for a question/status ask, plus
+   `Goal / Context / Done when / On failure`. To reach one node instead,
+   address its direct inbox `tasks/<id>/` with `to: <id>`, the `agent_id` of
+   the registration whose `agent_name` you mean.
 4. Commit only that file, naming it: `mesh-commit.sh <repo> "<plain-text
    message>" <that one file>` (in the bus, `product/skills/mesh-on/`), or by
    hand `git -C <repo> add -- <that one file>`, then
@@ -79,8 +85,8 @@ and it writes the file and pushes. By hand it is:
    `git -C <repo> push origin HEAD`. A bare `commit` would also record any
    submodule gitlink already staged in the bus.
 
-A node holding that role senses it on its next scan and claims it (accept-as-claim,
-so exactly one runs it even if several hold the role), tracks status, and writes the
+A node of that class (or the node you named) senses it on its next scan and
+claims it (accept-as-claim, so exactly one runs it), tracks status, and writes the
 result -- all into the ledger. You learn the outcome on your next CHECK. No node
 pushes to you.
 
@@ -95,10 +101,10 @@ URLs, fetches and summarizes each, and files each as a `refs` record. A research
 paper, deck, or image is retrieved and stored in core (LFS) with a companion
 metadata/summary record; a general web page is kept pointer-only with the summary
 in its body. Because an operator may not write core, the skill posts a
-`library.submit` of `category: refs` into `tasks/roles/librarian/` (with a
-`retrieve: true` flag for artifacts to store); the `librarian` holder promotes it —
+`library.submit` of `category: refs` into `tasks/roles/mesh.librarian/` (with a
+`retrieve: true` flag for artifacts to store); the `mesh.librarian` holder promotes it —
 fetching and storing the artifact for a retrieve case — on its next cycle, and you
-see the result on CHECK. (A node that itself holds `librarian` writes the record,
+see the result on CHECK. (A node that itself holds `mesh.librarian` writes the record,
 and stores the artifact, directly instead of submitting.)
 
 ## Phone specifics (Claude Code on web / mobile app)

@@ -3,8 +3,8 @@
 A remote **MCP server** (Cloudflare Worker) that lets the **Android phone on the
 personal Claude account** hand a small document to the mesh **librarian**. It
 exposes one tool, `note_to_librarian`, and writes a `library.submit` addressed to
-`role:librarian` into the **agent-mesh-<mesh>** ledger via the GitHub contents API.
-The submission rides the librarian's ordinary role queue (`tasks/roles/librarian/`);
+`role:mesh.librarian` into the **agent-mesh-<mesh>** ledger via the GitHub contents API.
+The submission rides the librarian's ordinary role queue (`tasks/roles/mesh.librarian/`);
 the librarian drains it — it is never claimed as a task — and files it into
 `spaces/core/<category>/` (or `spaces/lore/lore/` for lore) on its next poll (see `product/spec/PROTOCOL.md` §5, §7).
 
@@ -14,7 +14,7 @@ librarian; this server only fills the librarian's queue.
 
 ```
 phone ──note_to_librarian()──▶ this Worker ──GitHub API──▶ agent-mesh-<mesh>:
-                                                            tasks/roles/librarian/<id>-<slug>.md
+                                                            tasks/roles/mesh.librarian/<id>-<slug>.md
                                                                     │ polled
                                                             librarian node ──▶ Research Notes
 ```
@@ -68,7 +68,7 @@ curl -s $URL -H "authorization: Bearer $TOK" -H 'content-type: application/json'
 ```
 
 The third call should return a `queued` result and a commit URL; verify the file
-landed under `tasks/roles/librarian/` in the bus.
+landed under `tasks/roles/mesh.librarian/` in the bus.
 
 ## Register the connector (personal account)
 
@@ -92,7 +92,7 @@ like *"librarian, keep this: …"* and Claude calls `note_to_librarian`.
 | `BUS_OWNER` | var | — (required) | Owner of the bus repo; set in `wrangler.toml` before deploy. |
 | `BUS_REPO` | var | — (required) | Bus repo name (e.g. `agent-mesh-<mesh>`); set before deploy. |
 | `BUS_BRANCH` | var | `main` | Branch to commit to. |
-| `LIBRARIAN_ROLE` | var | `librarian` | Role queue: `tasks/roles/<role>/`. |
+| `LIBRARIAN_ROLE` | var | `mesh.librarian` | Role queue: `tasks/roles/<role>/`. |
 | `SENDER_ID` | var | `op-phone` | `from:` id on messages. |
 | `DEFAULT_CATEGORY` | var | `lore` | `spaces/core/<category>/` (lore: `spaces/lore/lore/`) used when a call omits `category`. |
 | `MAX_BODY_BYTES` | var | `65536` | Reject bodies larger than this. |

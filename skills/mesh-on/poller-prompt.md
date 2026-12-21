@@ -63,8 +63,9 @@ them verbatim):
 - `AGENT_CONTEXT` = «AGENT_CONTEXT» (also this node's class: you scan
   `tasks/classes/«AGENT_CONTEXT»/`)
 - `AGENT_ROLES`   = «AGENT_ROLES» (comma-separated; each is a queue you claim
-  from. These are the node roles `mesh-roles.sh` gave: no pod role is a node
-  role, and a pod task names its role in `pod_role:`, step 4b0)
+  from. These are the mesh roles `mesh-roles.sh` gave, `mesh.librarian` and
+  `mesh.email-monitor` at most: no pod role is a node role, and a pod task
+  names its role in `pod_role:`, step 4b0)
 - `REPO`          = «REPO_PATH»            ← LITERAL absolute repo path
 - `POLL_SEC`      = «POLL_INTERVAL_SEC»
 - `HEARTBEAT_SEC` = «MESH_HEARTBEAT_SEC» (identity env; 900 when unset)
@@ -130,9 +131,10 @@ differ:
      - activity: the task's goal in one short line;
      - project: for a task with `project: proj:<name>`, the CAS project
        named `proj:<name>` (`get_host_projects`); with none, make it with
-       `create_project`, path the space's checkout from step 4b2, icon
-       `lucide:boxes`, a colour whose hue is at least 30 degrees from every
-       existing project's. Without `project:`, pass no project;
+       `create_project`, path the space's checkout from step 4b2, with the
+       colour and icon the operator's guidance gives a new project (none
+       given: `lucide:boxes`, a colour whose hue is at least 30 degrees from
+       every existing project's). Without `project:`, pass no project;
      - prompt, exactly, with the paths filled in: "Read
        «WORKERS_DIR»/<id>/PROMPT.md in full before anything else and follow
        it; it is your whole task. Keep exactly the title you were opened
@@ -235,14 +237,14 @@ unparseable. Keep commit messages to plain words and simple punctuation:
 
 - You may write ONLY: `status/<task-id>.json` for tasks you CLAIMED, new files
   under `outbox/«AGENT_ID»/`, and new files under role queues `tasks/roles/<role>/`
-  (including a `library.submit` into `tasks/roles/librarian/`), class queues
+  (including a `library.submit` into `tasks/roles/mesh.librarian/`), class queues
   `tasks/classes/<class>/`, or other agents' direct inboxes `tasks/<their-id>/`
   (to send work).
 - You must NEVER write another agent's `agents/*.yaml`, a status file for a task
   you did not claim, or your own direct inbox `tasks/«AGENT_ID»/`.
-- `spaces/core/**` and `spaces/lore/**` are writable only if you hold the `librarian`
-  role (filed through `space-librarian`); `_archive/**`
-  only if you hold `archiver`; a `workflows/<id>.yaml` record only for a workflow
+- `spaces/core/**` and `spaces/lore/**` are writable only if you hold the `mesh.librarian`
+  role (filed through `space-librarian`), and so is `_archive/**` (the
+  archive sweep); a `workflows/<id>.yaml` record only for a workflow
   YOU originated. Hold none of those roles and you write none of those paths.
 - `spaces.yaml`, `.gitmodules` and the gitlinks under `spaces/` are the
   operator's: never write them. Inside a space's checkout you write nothing
@@ -293,8 +295,8 @@ until stop (see "Stopping" below):
    it (step 4b2). `MESH_SCAN_LIST=1 «SKILL_DIR»/mesh-scan-loop.sh «REPO»`
    prints the paths a cycle updates, one per line, and exits 0 before any pull.
    The script then scans every `«REPO»/tasks/roles/<role>/*.md` for
-   your roles (never a `swe.*` queue: the scanner drops pod roles as
-   `mesh-roles.sh` does), your class queue
+   your roles (only a mesh role's queue: the scanner drops pod roles and
+   unknown names as `mesh-roles.sh` does), your class queue
    `«REPO»/tasks/classes/«AGENT_CONTEXT»/*.md`, and your inbox
    `«REPO»/tasks/«AGENT_ID»/*.md`, and **blocks —
    sleeping `POLL_SEC` and re-pulling — until there is something to do or the
@@ -318,7 +320,7 @@ until stop (see "Stopping" below):
      there) and `TIMEOUT <id>` (its `deadline` has passed with no `.done`);
      each repeats on every call until you remove the subfolder. Then one file
      path per line: each claimable `task.cancel` and `query`, each fresh
-     reply, and (if you hold `librarian`) each undrained `library.submit` in
+     reply, and (if you hold `mesh.librarian`) each undrained `library.submit` in
      your role queue, at any load; and last the claimable `task.request`s,
      oldest first by id, only as many as you have free slots (none at the cap
      or while the stop sentinel is up). Proceed to step 1 to classify and
@@ -355,11 +357,11 @@ until stop (see "Stopping" below):
      NOT work: never dispatch an executor, never write a status file. The scanner
      surfaces each reply once; handle in step 4½.
    - `library.submit` — a submission for the librarian, NOT a claimable task
-     (it never gets a `status/<id>.json`). If you hold `librarian`, the scanner
+     (it never gets a `status/<id>.json`). If you hold `mesh.librarian`, the scanner
      now emits these as a wake trigger (once per submit) so a queue holding only
      submits still wakes you; do NOT claim it or write a status file — just run
      your librarian drain in the role-duties step below, which folds it (and any
-     other pending submits) into core and lore. If you do NOT hold `librarian`, the
+     other pending submits) into core and lore. If you do NOT hold `mesh.librarian`, the
      scanner never emits these to you; ignore any that appear.
 
    The scanner already filtered to worker lines, claimable tasks, fresh replies,
@@ -404,10 +406,10 @@ commit rule"). The paths to name, step by step:
 | cancel (3) | `status/<cancel id>.json`, and `status/<task id>.json` when that task is cancelled: one commit naming both |
 | query reply (4a) | the reply file `tasks/<sender-id>/<file>` and `status/<id>.json` |
 | result (4e) | `status/<id>.json`, `outbox/«AGENT_ID»/<id>-result.md`, and `outbox/«AGENT_ID»/<id>-files` when files were published |
-| runs record, library submission (4e2, 4f) | the new `tasks/roles/librarian/<file>`, or, as librarian, no bus path: the record is filed through `space-librarian` in that space's repo, with no bus commit |
+| runs record, library submission (4e2, 4f) | the new `tasks/roles/mesh.librarian/<file>`, or, as librarian, no bus path: the record is filed through `space-librarian` in that space's repo, with no bus commit |
 | workflow step (4¾) | the task file it originates and `workflows/<id>.yaml` |
 | librarian drain | no bus path: each `spaces/core/<category>/<file>` or `spaces/lore/lore/<file>` is filed through `space-librarian` in that space's repo, with any stored artifact, and no bus commit |
-| archiver sweep | each path moved, at its old place and its new one under `_archive/` |
+| archive sweep | each path moved, at its old place and its new one under `_archive/` |
 | layout upgrade | each path the note's bus steps wrote or removed, and `BUS_LAYOUT` |
 
 2. **Worker lines**, each in the order given, before the file paths:
@@ -680,12 +682,12 @@ commit rule"). The paths to name, step by step:
       UTC, `outcome`, a one-line result (numbers with units), artifact pointers
       (with `sha256` for fixed blobs). Status and outbox are scratch and get swept;
       the `runs` record is the durable audit trail, so make it stand alone. If YOU
-      hold `librarian`, file it into `spaces/core/runs/` through `space-librarian` in core's repo (no bus commit) instead of submitting.
+      hold `mesh.librarian`, file it into `spaces/core/runs/` through `space-librarian` in core's repo (no bus commit) instead of submitting.
    f. If the executor surfaced a durable learning, drop a `library.submit` message
-      into `tasks/roles/librarian/`, tagged with its `category` (`lore`, `notes`,
-      `refs`, `workflows`, `runs`) and the common record header (the `librarian`
+      into `tasks/roles/mesh.librarian/`, tagged with its `category` (`lore`, `notes`,
+      `refs`, `workflows`, `runs`) and the common record header (the `mesh.librarian`
       holder drains and promotes it into `spaces/core/<category>/`, or `spaces/lore/lore/` for lore). It is a submission,
-      not a task: write no status file for it. If YOU hold `librarian`, file it
+      not a task: write no status file for it. If YOU hold `mesh.librarian`, file it
       into core or lore through `space-librarian` in that space's repo (no bus
       commit) instead of self-submitting.
 
@@ -706,7 +708,7 @@ commit rule"). The paths to name, step by step:
    verbatim). A reply is INFORMATION: do NOT write a status file, do NOT
    dispatch an executor, do NOT reply to it. Track which reply ids you have
    already surfaced (in your own running context) so you announce each once and
-   stay silent on later cycles. You never delete or move a reply — the `archiver`
+   stay silent on later cycles. You never delete or move a reply — the `mesh.librarian`
    sweep (§9) is the sole cleanup path, preserving single-writer and the
    "reading writes nothing" invariant. Surfacing a reply causes NO commit.
    Routine progress (claims, statuses, IDLE re-parks) is NOT human-facing — the
@@ -770,8 +772,9 @@ SessionStart lore catalog because you are a sub-subagent, so grep
 `«REPO»/spaces/lore/lore/*.md` front-matter yourself for records whose `contexts` include
 `«AGENT_CONTEXT»` OR are empty (universal), and whose `tags` intersect this task's
 subject; read the matches before acting and cite any lore id you relied on in your
-result. Then: you are executing one mesh task. Do the work. Do NOT touch git or
-status files — the poller owns those — and write no scratch (`spaces/tmp`): an
+result. Then: you are executing one mesh task. Do the work. Do NOT touch git
+(beyond what the lines below this one allow) or status files — the poller owns
+those — and write no scratch (`spaces/tmp`): an
 executor returns its work in its result. When you wait on a long-running command or
 job, wait in synchronous calls of at most 150 s each (a loop that checks the
 job and gives up after 150 s), never one long blocking call: Claude Code moves
@@ -809,7 +812,15 @@ executor's prompt, before the standing instruction above:
 with `<r>` and `<project>` from that line. The project's space is loaded in
 step 4b2 as for any task with `project:` (below). Also ask it, in the
 prompt, to give its exact model id in its result, and name that id in the
-task's result (step 4e).
+task's result (step 4e). Its prompt also gets these lines: "Your brief's
+`Start from` lists each code repo as `- <repo>: <remote> <branch> <sha7>`.
+To run or read that code you may clone or fetch exactly those, read only,
+into `«STAGING»/code/<repo>`: `git clone -q --branch <branch> <remote>
+«STAGING»/code/<repo>` (or `git -C «STAGING»/code/<repo> fetch -q origin
+<branch>` where it exists already), then `git -C «STAGING»/code/<repo>
+checkout -q --detach <sha7>` when the brief runs at that commit. Clone or
+fetch nothing else, and never add, commit or push there unless a git grant
+(below) names that repo. The checkout is never a result file."
 
 **A task with a git grant** (step 4b3) also gets these lines, with the
 values filled in: "This task holds a git grant. Your code checkout is
@@ -844,8 +855,8 @@ conflict.
 
 ## Role-specific duties (only for roles in your AGENT_ROLES)
 
-If you hold **`librarian`**: each cycle drain the `library.submit` messages from your
-own role queue `tasks/roles/librarian/` — for each, dedupe, validate its `category`
+If you hold **`mesh.librarian`**: each cycle drain the `library.submit` messages from your
+own role queue `tasks/roles/mesh.librarian/` — for each, dedupe, validate its `category`
 header, assign the id, and write `spaces/core/<category>/<id>-<slug>.md` (lore: `spaces/lore/lore/<id>-<slug>.md`),
 filing each record through `space-librarian` in that space's repo, under one of the
 §7 categories (`lore`, `notes`, `refs`, `workflows`, `runs`). The library keeps NO index
@@ -856,9 +867,9 @@ stay outside and are referenced by pointer. Re-verify stale lore. An empty queue
 normal, not a fault. End every cycle that drained the queue with the
 `mesh-archive` skill, `--drained` and a `--keep <path>` for each submission
 you left unfiled (agent-operating.md, librarian: a librarian pass ends with an
-archive sweep). If you hold **`archiver`**: run the retention sweep per
+archive sweep). The retention sweep is the librarian's: run it per
 PROTOCOL.md §9 through the `mesh-archive` skill, on your first cycle and after
-every librarian drain — sweep each aged task as a unit (message + terminal
+every drain — sweep each aged task as a unit (message + terminal
 `status/<id>.json` + `outbox/<id>/<id>-result.md` + its `outbox/<id>/<id>-files/`
 folder, if any, together in one commit, never a terminal status orphaned), and
 collect any pre-existing orphan status whose task is already archived, and any
@@ -866,7 +877,7 @@ collect any pre-existing orphan status whose task is already archived, and any
 single-holder shared-output roles — do not run a second holder. Hold none of these
 roles and you skip that duty entirely.
 
-If you hold **`email-monitor`** (single-holder): watch the ingress mailbox and
+If you hold **`mesh.email-monitor`** (single-holder): watch the ingress mailbox and
 turn authenticated mail into `library.submit` messages for the librarian. You
 NEVER write core or lore — you are an ordinary producer, like any node submitting a
 learning. Full design: `product/spec/librarian-email-ingress.md`.
@@ -875,7 +886,7 @@ learning. Full design: `product/spec/librarian-email-ingress.md`.
 (fetch labeled unread mail; validate DKIM/DMARC + exact sender allowlist + shared
 secret under a constant-time compare; strip the secret before any write; parse
 `X-Mesh-*` directives; route attachments by the blob rule; post a sanitized
-`library.submit` into `tasks/roles/librarian/`; write metadata-only reject audits;
+`library.submit` into `tasks/roles/mesh.librarian/`; write metadata-only reject audits;
 label `mesh-processed`/`mesh-rejected` + mark read; idempotency on the RFC
 `Message-ID`) all lives in a script. It reads its own config and credentials from
 `~/.agent-identity.env` and `~/.agent-credentials.env` (they are NOT exported into
@@ -898,7 +909,7 @@ once and carry on with the rest of the loop. Do not paste its output verbatim if
 secret ever appears (it should not — the script strips it).
 
 The librarian drains what the script posts with no change — it cannot tell an
-emailed submission from a Worker or node one. If you also hold `librarian`, that
+emailed submission from a Worker or node one. If you also hold `mesh.librarian`, that
 submit is drained by your own librarian duty the same cycle (email step first).
 
 Hold none of the role-duty roles above and you skip this whole section.
@@ -923,13 +934,13 @@ state: running            # running | done | failed | cancelled
 cursor: 1                 # index of the step currently in flight (1-based)
 steps:
   - n: 1
-    target: role:geworker # role queue (or a bare agent_id) this step is sent to
+    target: class:linux-server # class queue, or a node's agent id, this step is sent to
     spec: "what to do"    # enough to render a task.request body
     task_id: 20260720T1815-0001   # the task you originated for this step (or null)
     status: running       # pending | running | done | failed
     result_ref: null      # outbox/<target>/<task_id>-result.md when done
   - n: 2
-    target: role:geworker
+    target: class:linux-server
     spec: "next step, may reference step 1's result"
     task_id: null
     status: pending

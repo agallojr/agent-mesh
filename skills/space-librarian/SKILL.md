@@ -135,9 +135,11 @@ The three checks, as the check script `check.sh` runs them:
   record with no id passes. An id already at this same path on `origin/main`
   (or `HEAD`, where there is no `origin/main`) is not new and passes. A new
   id must have the form
-  `<category>-<YYYYMMDDTHHMMZ>-<4 hex>`, or the UTC-named form: `ev-<UTC>`,
-  or `ev-<UTC>-<shard id>` for a shard (a task id and one lowercase letter),
-  such as `ev-<UTC>-T19a`, under `changes/<id>/evidence/`; `<UTC>-<slug>`
+  `<category>-<YYYYMMDDTHHMMZ>-<4 hex>`, or the UTC-named form under
+  `changes/<id>/evidence/`, the UTC last and the file named for its id:
+  `ev-<UTC>` at `evidence/ev-<UTC>.md`, or `ev-<shard id>-<UTC>` for a shard
+  (a task id and one lowercase letter), such as `ev-T19a-<UTC>` at
+  `evidence/ev-T19a-<UTC>.md`; `<UTC>-<slug>`
   under `decisions/` and `handoffs/`. In a space with
   `writer_model: single-writer`, it may also have the counter form
   `<prefix>-<YYYYMMDD>-<NNNN>`, four digits, as `note-20261029-0003`. It

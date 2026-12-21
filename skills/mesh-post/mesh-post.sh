@@ -24,7 +24,15 @@
 #                              environment class claims it; <class> matches
 #                              ^[a-z0-9][a-z0-9-]*$, else exit 1, nothing
 #                              written)
-#             <agent_id>    -> tasks/<agent_id>/       (direct inbox: reply / pin)
+#             <node name>   -> tasks/<agent_id>/       (the node's direct inbox,
+#                              whatever roles it holds: the agent_name of
+#                              exactly one agents/*.yaml, resolved after the
+#                              pull to that file's agent_id)
+#             <agent_id>    -> tasks/<agent_id>/       (a registered node, an
+#                              existing inbox, the agent_id of a status file,
+#                              or an operator's op-* id)
+#             A bare target that is none of these, or a name two nodes
+#             register, exits 1 listing the registered names; nothing written.
 #   --type    task.request | task.cancel | query | reply | library.submit | ...
 #   --project optional project memory space, proj:<name> matching
 #             ^proj:[a-z0-9][a-z0-9-]*$; written as the line after timeout_min:
@@ -219,6 +227,54 @@ mc_lift_gitlinks
 git -C "$REPO" pull --rebase --quiet 2>/dev/null || \
   echo "mesh-post: warning: pull --rebase failed; continuing on local view" >&2
 mc_restore_gitlinks
+
+# --- resolve each bare target to an agent id, from the pulled agents/ ---
+# A value of a registration's `<key>:` line, unquoted, comment dropped.
+reg_field() {
+  sed -n "s/^$2:[[:space:]]*//p" "$1" | head -1 | sed -e 's/[[:space:]]#.*$//' \
+    -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"
+}
+# Sets NODE_ID for bare target $1, or exits 1 naming the registered nodes.
+# Not called via $(...), so its die ends the script.
+resolve_node() {
+  local t="$1" f id name names="" n=0 ids=""
+  case "$t" in
+    ""|.|..|*/*|*[[:space:]]*) die "invalid node target: $t" ;;
+  esac
+  for f in "$REPO"/agents/*.yaml; do
+    [ -f "$f" ] || continue
+    id=$(reg_field "$f" agent_id); name=$(reg_field "$f" agent_name)
+    [ -n "$name" ] && names="$names${names:+, }$name"
+    if [ -n "$name" ] && [ "$name" = "$t" ]; then
+      n=$((n+1)); ids="$ids${ids:+, }$id"; NODE_ID="$id"
+    fi
+  done
+  [ "$n" -eq 1 ] && return 0
+  [ "$n" -gt 1 ] && \
+    die "ambiguous node name $t (agent ids $ids); registered names: $names"
+  NODE_ID="$t"
+  case "$t" in op-*) return 0 ;; esac
+  # an id a node registered, an existing inbox, or the owner of a status
+  # (a node that claimed a task, gone since: mesh-withdraw.sh's cancel)
+  { [ -f "$REPO/agents/$t.yaml" ] || [ -d "$REPO/tasks/$t" ] ||
+    grep -qlF "\"agent_id\": \"$t\"" "$REPO"/status/*.json 2>/dev/null; } &&
+    return 0
+  die "unknown node $t; registered names: ${names:-none}"
+}
+RESOLVED=""
+while IFS= read -r t; do
+  [ -n "$t" ] || continue
+  case "$t" in
+    role:*|class:*) ;;
+    *) resolve_node "$t"
+       [ "$NODE_ID" = "$t" ] || echo "mesh-post: node $t is agent $NODE_ID"
+       t="$NODE_ID" ;;
+  esac
+  RESOLVED="$RESOLVED${RESOLVED:+$'\n'}$t"
+done <<EOF
+$TARGETS
+EOF
+TARGETS="$RESOLVED"
 
 STAMP=$(date -u +%Y%m%dT%H%M)
 CREATED=$(date -u +%Y-%m-%dT%H:%M:%SZ)

@@ -28,13 +28,12 @@ Joins this machine to the mesh whose bus is <bus url>, or starts a new mesh
 if that repo is empty or missing.
 
   --bus URL           the bus repo, named agent-mesh-<mesh>       (required)
-  --roles LIST        roles this node holds, comma-separated: non-project
-                      roles only (librarian, archiver, email-monitor, one
-                      node each; macworker, geworker and other worker
-                      roles, any number). Pod roles come from the
-                      task, never from a node. Default for a new mesh:
-                      librarian,archiver; joining: worker. An existing
-                      ~/.agent-identity.env keeps its roles.
+  --roles LIST        roles this node holds, comma-separated: mesh roles
+                      only (mesh.librarian, which also sweeps the archive,
+                      and mesh.email-monitor, one node each). Pod roles
+                      come from the task, never from a node. Default for
+                      a new mesh: mesh.librarian; joining: none. An
+                      existing ~/.agent-identity.env keeps its roles.
   --token TOKEN       git token for https remotes, stored with git's
                       credential helper (or set MESH_GIT_TOKEN)
   --path DIR          where to clone the bus     (default ~/agent-mesh-<mesh>)
@@ -362,17 +361,17 @@ setup_node() {
     [ -f "${d}SKILL.md" ] || continue
     link "${d%/}" "$CONFIG/skills/$(basename "$d")"
   done
-  for d in "$B"/product/lenses/*/ "$B"/lenses/*/; do
+  # The operator's user roles (user.<role>), kept in core: the product
+  # ships none.
+  for d in "$B"/spaces/core/roles/*/; do
     [ -f "${d}agent.md" ] || continue
-    link "${d}agent.md" "$CONFIG/agents/lens-$(basename "$d").md"
+    link "${d}agent.md" "$CONFIG/agents/user-$(basename "$d").md"
   done
   for d in "$B"/swe-pod/agents/*.md; do
     [ -f "$d" ] && link "$d" "$CONFIG/agents/$(basename "$d")"
   done
-  [ -f "$B/product/research/researcher.md" ] &&
-    link "$B/product/research/researcher.md" "$CONFIG/agents/researcher.md"
   say "linked skills and agents from the bus"
-  # A skill, hook or lens the bus no longer ships leaves a dead link: drop it.
+  # A skill, hook or role the bus no longer ships leaves a dead link: drop it.
   "$PY" "$HELPER" prune-links "$CONFIG" "$B"
   "$PY" "$HELPER" claude-md "$CONFIG/CLAUDE.md" \
     "$B/product/guidance/best-practices.base.md" \
@@ -382,7 +381,7 @@ setup_node() {
   local id; id=$("$PY" -c 'import secrets; print(secrets.token_hex(3))')
   local roles="$ROLES"
   if [ -z "$roles" ] && [ ! -f "$HOME/.agent-identity.env" ]; then
-    if [ "$MODE" = new ]; then roles=librarian,archiver; else roles=worker; fi
+    if [ "$MODE" = new ]; then roles=mesh.librarian; fi
   fi
   "$PY" "$HELPER" identity "$HOME/.agent-identity.env" \
     "$B/product/templates/agent-identity.env.template" \

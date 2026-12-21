@@ -41,9 +41,9 @@
 # up to the free slots; STOP comes only once no worker is left. With
 # MESH_WORKERS_DIR unset or empty it behaves exactly as before worker mode.
 #
-# Queues (PROTOCOL 3.1): tasks/roles/<role>/ for each role of ROLES_CSV but a
-# swe.* pod role (dropped as mesh-roles.sh drops it: pod roles come from the
-# task, never from a node's setup); tasks/classes/$MESH_CLASS/ when MESH_CLASS
+# Queues (PROTOCOL 3.1): tasks/roles/<role>/ for each mesh role of ROLES_CSV
+# (mesh-roles.sh drops the rest: pod roles come from the task, never from a
+# node's setup); tasks/classes/$MESH_CLASS/ when MESH_CLASS
 # (the poller sets it to AGENT_CONTEXT) is set, with the same claimable test;
 # and the inbox tasks/<AGENT_ID>/.
 #
@@ -55,7 +55,7 @@
 #        MESH_SCAN_LIST=1 mesh-scan-loop.sh <REPO> prints the submodule paths a
 #        cycle would update, one per line, and exits 0 before any pull or write.
 # Exit:  0 + "WORK\n<file>\n..."        -> claimable tasks, fresh replies, and/or
-#                                          undrained library.submits (librarian);
+#                                          undrained library.submits (mesh.librarian);
 #                                          in worker mode FINISHED <id> and
 #                                          TIMEOUT <id> lines come first
 #        2 + "STOP"                     -> ~/.mesh-stop present (in worker mode,
@@ -99,8 +99,8 @@ if [ "${MESH_SCAN_LIST:-}" = 1 ]; then
 fi
 
 ROLES="${2:?roles csv}"; AGENT_ID="${3:?agent id}"
-# No caller watches a pod role's queue: swe.* entries are dropped here as
-# mesh-roles.sh drops them (pod roles come from the task, PROTOCOL 2).
+# Only mesh roles have queues: mesh-roles.sh drops a swe.* pod role (it
+# comes from the task, PROTOCOL 2) and any unknown role, such as an old name.
 ROLES=$(bash "$SCAN_DIR/mesh-roles.sh" "$ROLES" 2>/dev/null)
 # The node's environment class (AGENT_CONTEXT, set by the poller as
 # MESH_CLASS): its queue tasks/classes/<class>/ is scanned. Unset, empty or
@@ -283,9 +283,9 @@ EOF
       elif [ "$(fm type "$f")" = library.submit ] && ! grep -qxF "$f" "$SEEN"; then
         # A library.submit is not claimable (never gets a status file) but the
         # librarian must drain it. Wake the poller ONCE per submit — the drain
-        # does not delete the queue file (the archiver sweeps it), so an
+        # does not delete the queue file (the archive sweep moves it), so an
         # unguarded wake would re-fire every cycle. Same seen-once guard as
-        # replies. Only a librarian-holding node scans tasks/roles/librarian/,
+        # replies. Only a mesh.librarian node scans tasks/roles/mesh.librarian/,
         # so this wake is naturally scoped to the node that can drain it.
         hits+=("$f"); printf '%s\n' "$f" >> "$SEEN"   # wake once per submit
       fi

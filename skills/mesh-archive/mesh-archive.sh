@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# mesh-archive.sh -- the archiver's retention sweep (PROTOCOL section 9) in one
+# mesh-archive.sh -- the librarian's retention sweep (PROTOCOL section 9) in one
 # step. It finds what is due, moves it into _archive/YYYY-MM/, and commits and
 # pushes the moves through mesh-commit.sh in one "archive sweep" commit.
 #

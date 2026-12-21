@@ -15,18 +15,18 @@ by hand-editing coordination state.
 
 You say, in plain language:
 
-> "Post to role `build`: run the nightly data export, put the result in the
-> outbox, and give me the task id."
+> "Post to class `linux-server`: run the nightly data export, put the result
+> in the outbox, and give me the task id."
 
 Your interface session writes ONE file — the task message — and pushes. The
-session replies: *"Posted `20260814T1502-0001` to role `build`."* Then the
+session replies: *"Posted `20260814T1502-0001` to class `linux-server`."* Then the
 mesh takes over, and you watch it in the ledger:
 
 | You look at | You see |
 |---|---|
-| `status/20260814T1502-0001.json` | `accepted` — node `60ad2c` claimed it (and is alive) |
+| `status/20260814T1502-0001.json` | `accepted` — node `4b91de` claimed it (and is alive) |
 | same file, later | `running`, then `done` |
-| `outbox/60ad2c/20260814T1502-0001-result.md` | the result, with artifact pointers |
+| `outbox/4b91de/20260814T1502-0001-result.md` | the result, with artifact pointers |
 
 Later ask: *"What happened to task `20260814T1502-0001`?"* — the session pulls,
 reads those two files, and tells you. Or skip the session entirely: from a
@@ -42,10 +42,15 @@ ledger. Everything below is detail.
   runs it. Nodes talk to each other directly; nothing routes through a
   center.
 - **Node roles.** A node takes from its setup (`AGENT_ROLES` in its
-  `~/.agent-identity.env`) only the non-project roles (PROTOCOL §2):
-  `librarian`, `archiver` and `email-monitor`, one node each, and the general
-  worker roles, such as `macworker` and `geworker`, any number of nodes. Pod roles come from the task (`pod_role:`), never from a node's
-  setup. A node that still lists one drops it, and its start report says so.
+  `~/.agent-identity.env`) only the mesh roles (PROTOCOL §2):
+  `mesh.librarian`, which also sweeps the archive, and `mesh.email-monitor`,
+  one node each; most nodes hold none. Pod roles (`swe.*`) come from the task
+  (`pod_role:`), never from a node's setup. A node that lists any other name
+  drops it, and its start report names it as unknown (or as a pod role).
+- **A node by name.** Every node has an inbox, `tasks/<agent id>/`, whatever
+  roles it holds: `mesh-post --to <node name>` resolves the `agent_name` in
+  `agents/*.yaml` to it, and refuses an unknown or ambiguous name, listing
+  the registered names.
 - **Environment classes.** A node's class is its `AGENT_CONTEXT`, such as
   `linux-server` or `macos-laptop`. A task posted to `class:<class>` waits in
   `tasks/classes/<class>/` until one node of that class claims it. A SWE Pod
@@ -84,7 +89,7 @@ reference; this is the map:
 | `/mesh-check` | READ | Pull the bus and summarize what's new since your last check: replies to you, results, status changes, new tasks, registrations, lore. Read-only. |
 | `/mesh-ref` | FILE | Ingest URLs into the library as `refs` records in core, with summaries — papers/decks/images retrieved into LFS, web pages as pointers. |
 | `/mesh-refq` | FILE | On a librarian running Chrome: file each paper bookmarked into `*Read/*Ref-Queue` as a `refs` record through `mesh-ref`, then delete its bookmark. On demand only (`spec/librarian-bookmark-ingress.md`). |
-| `/mesh-archive` | SWEEP | Run the archiver's retention sweep of the bus in one commit: finished tasks with their status and results, old replies, drained submissions, orphans. Runs by itself at the end of every librarian pass, so any filing ask (`/mesh-ref`, `/mesh-refq`, "file this") also sweeps; ask for it directly to sweep without filing. |
+| `/mesh-archive` | SWEEP | Run the librarian's retention sweep of the bus in one commit: finished tasks with their status and results, old replies, drained submissions, orphans. Runs by itself at the end of every librarian pass, so any filing ask (`/mesh-ref`, `/mesh-refq`, "file this") also sweeps; ask for it directly to sweep without filing. |
 | `/mesh-scratch` | SCRATCH | Start, save or end a spike in the mesh's scratch space (`spaces/tmp`); ending one records its outcome (section 10). |
 | `/mesh-on` | JOIN | Turn THIS machine into a node: spawn the background poller that claims and runs work. Node-side, not an operator action. |
 | `/mesh-off` | LEAVE | Stop this machine's poller. |
@@ -100,13 +105,16 @@ You steer in natural language. The interface session (via the `mesh-post` skill)
 turns your intent into one message in a role queue; a node holding that role claims
 it and does the real work.
 
-**Inject a single task.** Post a `task.request` to a role, e.g.:
+**Inject a single task.** Post a `task.request` to a class, or to one node
+by its name, e.g.:
 
-> "Post to role `build`: run the nightly data export and put the result in the
-> outbox. Tag it so I can find the status."
+> "Post to class `linux-server`: run the nightly data export and put the
+> result in the outbox. Tag it so I can find the status."
 
-Any node holding `build` claims it (accept-as-claim, so exactly one runs it even if
-several hold the role) and you track it via `status/<task-id>.json`.
+Any node of that class claims it (accept-as-claim, so exactly one runs it even
+if several are of the class) and you track it via `status/<task-id>.json`.
+"Post to node-a: ..." goes to that node's inbox instead (`mesh-post --to
+node-a`).
 
 A node runs up to `MESH_MAX_WORKERS` tasks at once (set in its identity
 file; 3 by default); `/mesh-on` shows the cap as `max workers: <n>`.
@@ -149,7 +157,7 @@ quick `git -C /abs/bus pull` then a look) to see state.
 | Path | Meaning |
 |------|---------|
 | `agents/<id>.yaml` | Self-registration; who exists and their `roles`/id. |
-| `tasks/roles/<role>/` | A role queue; work waiting for any holder to claim. Also carries `library.submit` items for `role:librarian`, which the librarian drains rather than claims. |
+| `tasks/roles/<role>/` | A role queue; work waiting for any holder to claim. Also carries `library.submit` items for `role:mesh.librarian`, which the librarian drains rather than claims. |
 | `tasks/classes/<class>/` | A class queue; work waiting for one node of that environment class to claim. |
 | `tasks/<id>/` | A node's direct inbox (replies, pings, targeted sends). |
 | `status/<task-id>.json` | Current state of a task (see section 5). |
@@ -270,12 +278,12 @@ Add the registry line under `spaces:` in `/abs/bus/spaces.yaml` (an empty
 `spaces: []` becomes `spaces:` followed by the line):
 
 ```yaml
-  - {id: proj:<name>, path: spaces/proj-<name>, access: rw, librarian: librarian}
+  - {id: proj:<name>, path: spaces/proj-<name>, access: rw, librarian: mesh.librarian}
 ```
 
 `access` is `rw` when this mesh writes the space, through its librarian, and
-`ro` when it only reads it. `librarian` names the role that files records into
-the space: the mesh's `librarian` by default, or a `librarian.<label>` role if
+`ro` when it only reads it. `mesh.librarian` names the role that files records into
+the space: the mesh's `mesh.librarian` by default, or a `mesh.librarian.<label>` role if
 another node should manage this space. Then commit and push the mount:
 
 ```sh
@@ -397,8 +405,8 @@ root. The bus lists the three in `spaces.yaml`:
 
 ```yaml
 spaces:
-  - {id: core, path: spaces/core, access: rw, librarian: librarian}
-  - {id: lore, path: spaces/lore, access: rw, librarian: librarian}
+  - {id: core, path: spaces/core, access: rw, librarian: mesh.librarian}
+  - {id: lore, path: spaces/lore, access: rw, librarian: mesh.librarian}
   - {id: tmp, path: spaces/tmp, access: rw, librarian: none}
 ```
 
@@ -527,7 +535,7 @@ configured); `filter-repo` (with `--migrating` only); `hook-python` (each hook
 command's interpreter runs and is Python 3.9 or later); `read <url>` for the
 bus's origin, each code submodule and the core, lore and scratch URLs;
 `write <url>` for the bus and scratch on every node, and for core and lore on a
-node whose `AGENT_ROLES` holds `librarian`; `gate <path> push` (the installed
+node whose `AGENT_ROLES` holds `mesh.librarian`; `gate <path> push` (the installed
 git gate allows a push in `spaces/core`, `spaces/lore` and `spaces/tmp`);
 `submodule <path>` (each code submodule on `main` with no change; a `WARN`
 when it is detached or behind its fetched `origin/main`);
@@ -827,9 +835,12 @@ The config here is the node's Claude Code config folder:
 
 - **Bus** — your private bus git repo (`agent-mesh-<mesh>`, one per mesh,
   named for the mesh); the only channel nodes use to coordinate.
-- **Role** — a named queue (`tasks/roles/<role>/`) and the unit of addressing. Any
-  node may hold several; a role may be held by several nodes. Nodes hold only
-  non-project roles; a pod task names its pod role itself.
+- **Role** — a dotted name that carries its kind: `mesh.*` (the mesh's own,
+  each a queue `tasks/roles/<role>/` held by one node), `swe.*` (pod roles, which
+  a pod task names itself) and `user.*` (your own agents, in core's `roles/`).
+  Nodes hold only `mesh.*` roles.
+- **Node name** — a node's `AGENT_NAME`, unique on the mesh; `--to <name>`
+  reaches its inbox.
 - **Environment class** — a node's `AGENT_CONTEXT`, and an address: a task to
   `class:<class>` is claimed by one node of that class.
 - **Claim (accept-as-claim)** — how competing holders of a role avoid double-running
@@ -841,7 +852,7 @@ The config here is the node's Claude Code config folder:
   product `main` rolls an update out to the whole mesh.
 - **Library** — durable shared knowledge in the core space (categories
   `notes`, `refs`, `workflows`, `runs`) and the personal lore space (`lore`),
-  curated by the holder of the `librarian` role. `runs` is the durable audit
+  curated by the holder of the `mesh.librarian` role. `runs` is the durable audit
   trail of what executed.
 - **Space** — a git repo of records mounted in the bus under `spaces/`: core,
   lore, scratch, or a project space (sections 8 and 10).

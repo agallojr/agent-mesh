@@ -11,16 +11,16 @@ unit_setup
 HELPER="$UNIT_ROOT/install/node-config.py"
 C="$CLAUDE_CONFIG_DIR"
 
-mkdir -p "$T/bus/product/skills/lens" "$T/bus/product/lenses/skeptic" \
+mkdir -p "$T/bus/product/skills/lens" "$T/bus/spaces/core/roles/skeptic" \
   "$C/hooks" "$C/skills" "$C/agents"
 echo skill > "$T/bus/product/skills/lens/SKILL.md"
-echo agent > "$T/bus/product/lenses/skeptic/agent.md"
+echo agent > "$T/bus/spaces/core/roles/skeptic/agent.md"
 ln -s "$T/bus" "$T/buslink"
 ln -s "$T/bus/product/skills/retired-a" "$C/skills/retired-a"
 ln -s "$T/bus/product/skills/retired-b" "$C/skills/retired-b"
-ln -s "$T/bus/product/lenses/retired/agent.md" "$C/agents/lens-retired.md"
+ln -s "$T/bus/spaces/core/roles/retired/agent.md" "$C/agents/user-retired.md"
 ln -s "$T/bus/product/skills/lens" "$C/skills/lens"
-ln -s "$T/bus/product/lenses/skeptic/agent.md" "$C/agents/lens-skeptic.md"
+ln -s "$T/bus/spaces/core/roles/skeptic/agent.md" "$C/agents/user-skeptic.md"
 ln -s "$T/buslink/product/skills/old" "$C/skills/old"
 ln -s "$T/elsewhere/gone" "$C/skills/outside"
 printf 'keep me\n' > "$C/skills/notes.txt"
@@ -35,15 +35,15 @@ out=$(/usr/bin/python3 "$HELPER" prune-links "$C" "$T/buslink")
 rc=$?
 check "prune-links exits 0" eq "$rc" 0
 want=$(printf '==> removed dead link %s\n' \
-  "$C/agents/lens-retired.md" "$C/skills/old" \
+  "$C/agents/user-retired.md" "$C/skills/old" \
   "$C/skills/retired-a" "$C/skills/retired-b")
 check "four dead bus links reported" eq "$(printf '%s\n' "$out" | sort)" "$want"
 check "retired-a removed" gone "$C/skills/retired-a"
 check "retired-b removed" gone "$C/skills/retired-b"
-check "lens-retired.md removed" gone "$C/agents/lens-retired.md"
+check "user-retired.md removed" gone "$C/agents/user-retired.md"
 check "old removed" gone "$C/skills/old"
 check "live skill link kept" live "$C/skills/lens"
-check "live agent link kept" live "$C/agents/lens-skeptic.md"
+check "live agent link kept" live "$C/agents/user-skeptic.md"
 check "dead link outside the bus kept" dead "$C/skills/outside"
 check "outside link target unchanged" \
   eq "$(readlink "$C/skills/outside")" "$T/elsewhere/gone"
@@ -62,17 +62,17 @@ check "second run prints nothing" eq "$out2" ""
 mkdir -p "$T/outside-real"
 ln -s "$T/outside-real" "$T/outlink"
 ln -s "$T/buslink/product/skills/via-a" "$C/skills/via-a"
-ln -s "$T/buslink/product/lenses/via/agent.md" "$C/agents/lens-via.md"
+ln -s "$T/buslink/spaces/core/roles/via/agent.md" "$C/agents/user-via.md"
 ln -s "$T/outlink/gone" "$C/skills/via-outside"
 outb=$(/usr/bin/python3 "$HELPER" prune-links "$C" "$T/bus")
 rc=$?
 check "alias links, real bus path: exits 0" eq "$rc" 0
 want=$(printf '==> removed dead link %s\n' \
-  "$C/agents/lens-via.md" "$C/skills/via-a")
+  "$C/agents/user-via.md" "$C/skills/via-a")
 check "alias links, real bus path: two reported" \
   eq "$(printf '%s\n' "$outb" | sort)" "$want"
 check "alias skill link removed" gone "$C/skills/via-a"
-check "alias agent link removed" gone "$C/agents/lens-via.md"
+check "alias agent link removed" gone "$C/agents/user-via.md"
 check "dead link through an outside link kept" dead "$C/skills/via-outside"
 check "live skill link still kept" live "$C/skills/lens"
 check "dead link outside the bus still kept" dead "$C/skills/outside"

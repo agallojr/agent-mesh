@@ -11,7 +11,7 @@ clone is only a bootstrap; once the script finishes it can be deleted.
 
 You need git, Git LFS, `/usr/bin/python3` and Claude Code, plus a git
 credential that reaches the repos: read on all of them, write on the bus and
-scratch, and on the `librarian` node write on core and lore too. A
+scratch, and on the `mesh.librarian` node write on core and lore too. A
 fine-grained token must list each repo. To start a new mesh on GitHub, `gh`
 must be logged in, or you create the four empty private repos yourself.
 `check-ready.sh before --bus <bus>` tests the credential's reach.
@@ -68,9 +68,10 @@ Normative detail: `spec/PROTOCOL.md` §4.1–4.2.
 **`~/.agent-identity.env` (mode 644)** says who this node is. `AGENT_ID` is
 the routing key and appears in bus paths: never change it. `AGENT_ROLES`
 names the `tasks/roles/<role>/` queues the node claims from, and only
-non-project roles: `librarian`, `archiver` and `email-monitor` belong on
-exactly one node each, and the general worker roles, such as `macworker`
-and `geworker`, on any number. Pod roles come from the task
+mesh roles: `mesh.librarian` (which also sweeps the archive) and
+`mesh.email-monitor`, each on exactly one node; most nodes hold none and
+take work by class or by name. An unknown name gets one warning line and no
+queue. Pod roles come from the task
 (`pod_role:`), never from a node's setup. `AGENT_CONTEXT` is the node's
 environment class, and its poller also claims from
 `tasks/classes/<AGENT_CONTEXT>/`. `REPO_PATH` is the literal path of

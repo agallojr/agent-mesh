@@ -116,7 +116,7 @@ agent-mesh-bus        BUS repo — PRIVATE; the repo every node clones, pulls, p
   .gitmodules         submodule url + branch=main; synced with --remote (§8)
   agents/ tasks/ status/ outbox/ workflows/ _archive/
   memory/             THE LIBRARY (text only):
-    lore/                shared, curated by the `librarian` role
+    lore/                shared, curated by the `mesh.librarian` role
     workflows/           durable write-ups of finished multi-agent processes
     best-practices.user.md   this operator's env-specific rules (composed by the bus, §6)
   guidance/CLAUDE.md  bus entry point: @-includes product/guidance/best-practices.base.md
@@ -153,7 +153,7 @@ INSTALL registers this alias per clone.
 
 **The library stays in the bus.** `memory/` (an open set of durable-knowledge
 categories — lore, workflows, and any others) is written at runtime solely by the
-holder of the `librarian` role and is meant to be read by every node — so a plain
+holder of the `mesh.librarian` role and is meant to be read by every node — so a plain
 `git pull` of the bus delivers the latest knowledge to everyone. It is deliberately
 *not* in the product submodule (which tracks the product repo, not deployment state)
 and *not* a separate repo (which would break one-pull propagation).
@@ -173,7 +173,7 @@ Then a recursive pull of `research-notes` gives the human *everything* — their
 plus the bus's `memory/`, coordination trail, and product — in one place, while a
 node still clones only the bus and gets exactly what it needs. Submodules nest one
 direction, so this is a clean single-writer split: the human writes the outer repo,
-the `librarian` writes `bus/memory/`, and each node writes only its own
+the `mesh.librarian` writes `bus/memory/`, and each node writes only its own
 `outbox/`/`status/`. Nothing in the mesh writes or even clones the outer repo.
 
 **Blobs are handled outside the mesh.** Large binary payloads never enter the bus.

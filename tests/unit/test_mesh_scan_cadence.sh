@@ -32,7 +32,7 @@ reset_lp() {
 # one before.
 reset_lp
 base=$(g -C "$BUS_ORIGIN" rev-parse main)
-out=$(MESH_HEARTBEAT_SEC=5 bash "$SCAN" "$BUS" geworker "$ID" 1 12); rc=$?
+out=$(MESH_HEARTBEAT_SEC=5 bash "$SCAN" "$BUS" mesh.email-monitor "$ID" 1 12); rc=$?
 check "the cadence run ends IDLE" eq "$rc:$out" "5:IDLE"
 n=$(g -C "$BUS_ORIGIN" rev-list --count "$base..main")
 check "2 or 3 heartbeats in about 12 s at 5 s ($n)" test "$n" -ge 2 -a "$n" -le 3
@@ -51,7 +51,7 @@ check "consecutive heartbeats are 5 to 6 s apart (gaps:$gaps s)" eq "$bad" 0
 # about 5 s pushes exactly one heartbeat, not one per scan.
 reset_lp
 base=$(g -C "$BUS_ORIGIN" rev-parse main)
-out=$(env -u MESH_HEARTBEAT_SEC bash "$SCAN" "$BUS" geworker "$ID" 1 5); rc=$?
+out=$(env -u MESH_HEARTBEAT_SEC bash "$SCAN" "$BUS" mesh.email-monitor "$ID" 1 5); rc=$?
 check "by default a run of about 5 s pushes at most 1 heartbeat" \
   eq "$rc:$out:$(g -C "$BUS_ORIGIN" rev-list --count "$base..main")" "5:IDLE:1"
 
@@ -65,7 +65,7 @@ g -C "$BUS" commit -q -m "unpushed status" -- status/P1.json
 check "the local commit is not on origin yet" \
   eq "$(g -C "$BUS" rev-list --count origin/main..main)" 1
 base=$(g -C "$BUS_ORIGIN" rev-parse main)
-out=$(env -u MESH_HEARTBEAT_SEC bash "$SCAN" "$BUS" geworker "$ID" 1 1); rc=$?
+out=$(env -u MESH_HEARTBEAT_SEC bash "$SCAN" "$BUS" mesh.email-monitor "$ID" 1 1); rc=$?
 check "the scan ends IDLE" eq "$rc:$out" "5:IDLE"
 check "an unpushed commit reaches origin within one scan" \
   eq "$(g -C "$BUS" rev-list --count origin/main..main)" 0
