@@ -14,8 +14,8 @@ contaminating each other or the calling session. Drive them with `/lens`.
 ## Layout
 
 A lens is the operator's own, kept in core beside the operator's guidance:
-either a role of its own, `user.<name>`, or the researcher of one research
-space run as a lens and named for that space (below). The product ships
+the researcher of one research space, run as a lens and named for that space
+(below). A lens is not a role of its own. The product ships
 this contract and the `/lens` skill, and no lens of its own.
 
 ```

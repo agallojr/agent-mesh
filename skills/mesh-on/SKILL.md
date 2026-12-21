@@ -134,14 +134,16 @@ catalog id of that family. Keep them as `POLLER_MODEL_ID`,
 
 ## Step 2 — clear any stale stop sentinel
 
-`/mesh-off` works by writing `~/.mesh-stop`. Starting fresh, remove it so the new
-poller is not killed on its first check:
+`/mesh-off` works by writing `~/.mesh-stop`. In tab mode, first run the
+poller-tab check below, which may stop here and leave the sentinel as it was.
+Then, starting fresh, remove it so the new poller is not killed on its first
+check:
 
 ```bash
 rm -f ~/.mesh-stop
 ```
 
-In tab mode, first check for a poller tab already running: if
+The poller-tab check (tab mode only): if
 `~/.mesh-poller-session` exists and `list_sessions` shows that session open,
 check that it still polls, by this node's `last_poll` as `mesh-check`
 measures it (this checkout holds the node's own latest write, so no pull):

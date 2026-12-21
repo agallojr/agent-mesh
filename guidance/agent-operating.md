@@ -100,7 +100,9 @@ The `mesh-on` poller drives this; each git step uses the literal repo path.
    guaranteed to survive the end of a turn and silently takes the node off the
    mesh. It loops internally — `pull --rebase`, then one update per submodule
    in `.gitmodules` (all read-only, ungated): each one not under `spaces/` goes
-   on `main` at origin's tip through `mesh-follow-main.sh` (nodes follow `main`;
+   on `main` at origin's tip through `mesh-follow-main.sh`, on a cycle whose
+   pull moved the bus or once `MESH_FOLLOW_SEC` (the heartbeat interval by
+   default) has passed (nodes follow `main`;
    the bus's gitlink is bookkeeping, and a checkout with work it could lose stays
    where it is), and each memory space under `spaces/` that this node has
    already cloned gets `submodule update --remote --merge`, so it follows the

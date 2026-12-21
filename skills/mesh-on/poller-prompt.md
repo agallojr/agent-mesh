@@ -812,15 +812,17 @@ executor's prompt, before the standing instruction above:
 with `<r>` and `<project>` from that line. The project's space is loaded in
 step 4b2 as for any task with `project:` (below). Also ask it, in the
 prompt, to give its exact model id in its result, and name that id in the
-task's result (step 4e). Its prompt also gets these lines: "Your brief's
-`Start from` lists each code repo as `- <repo>: <remote> <branch> <sha7>`.
-To run or read that code you may clone or fetch exactly those, read only,
-into `«STAGING»/code/<repo>`: `git clone -q --branch <branch> <remote>
+task's result (step 4e). Its prompt also gets these lines: "Your task's
+dispatch line in the plan names each code repo it runs at, as
+`at <repo> <sha7>[, <repo> <sha7>]`, on branch `change/<id>`; each repo's
+remote is under `repos:` in the space's `pod.yaml`. To run or read that
+code you may clone or fetch exactly those, read only, into
+`«STAGING»/code/<repo>`: `git clone -q --branch change/<id> <remote>
 «STAGING»/code/<repo>` (or `git -C «STAGING»/code/<repo> fetch -q origin
-<branch>` where it exists already), then `git -C «STAGING»/code/<repo>
-checkout -q --detach <sha7>` when the brief runs at that commit. Clone or
-fetch nothing else, and never add, commit or push there unless a git grant
-(below) names that repo. The checkout is never a result file."
+change/<id>` where it exists already), then `git -C «STAGING»/code/<repo>
+checkout -q --detach <sha7>`. Clone or fetch nothing else, and never add,
+commit or push there unless a git grant (below) names that repo. The
+checkout is never a result file."
 
 **A task with a git grant** (step 4b3) also gets these lines, with the
 values filled in: "This task holds a git grant. Your code checkout is

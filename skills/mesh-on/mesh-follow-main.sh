@@ -21,8 +21,9 @@
 # Each path left short of that gets one line on stderr naming it and why;
 # stdout stays empty. Exit 0 when every path ends on main at or past the
 # fetched origin/main, 1 otherwise, 2 on a usage error. It runs no add,
-# commit or push, so the git gate never sees it. Callers: the scanner each
-# cycle, install.sh and the pullmesh alias. bash 3.2+, BSD or GNU tools.
+# commit or push, so the git gate never sees it. Callers: the scanner when
+# the bus moved or MESH_FOLLOW_SEC passed, install.sh and the pullmesh
+# alias. bash 3.2+, BSD or GNU tools.
 set -u
 
 PROG=mesh-follow-main.sh

@@ -91,6 +91,11 @@ def build(space: Path, today: str) -> List[str]:
     oqs = records(space, "questions")
     rpts = records(space, "reports")
     flags = []  # type: List[str]
+
+    def flag_once(line: str) -> None:
+        if line not in flags:
+            flags.append(line)
+
     by_id = {str(f["id"]): f for f in finds}
     status = {fid: "extracted" for fid in by_id}
     expiry = {fid: str(f.get("stale_after", "9999")) for fid, f in by_id.items()}
@@ -107,10 +112,19 @@ def build(space: Path, today: str) -> List[str]:
                 flags.append(f"FLAG {eid}: cites unknown finding {fid}")
                 continue
             if kind == "ver":
-                own = session(by_id[fid])
-                if own and own == session(rec):
+                own, theirs = session(by_id[fid]), session(rec)
+                if not theirs:
+                    flag_once(f"FLAG {eid}: its by: line names no session, "
+                              "so it verifies nothing")
+                    continue
+                if not own:
+                    flag_once(f"FLAG {eid}: a finding it verifies names no "
+                              "session in its by: line, so it is not counted")
+                    continue
+                if own == theirs:
                     flags.append(f"FLAG {eid}: verified by the session "
-                                 f"that wrote {fid}")
+                                 f"that wrote {fid}; not counted")
+                    continue
                 res = str(rec.get("result", "verified"))
                 status[fid] = {"corrected": "superseded",
                                "failed": "failed"}.get(res, "verified")

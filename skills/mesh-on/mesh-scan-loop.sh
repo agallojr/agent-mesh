@@ -65,7 +65,8 @@
 #        5 + "IDLE"                     -> no work within MAX_WAIT_SEC; re-park
 #
 # Submodules are read from .gitmodules. Each one not under spaces/ (product,
-# swe-pod) goes on main at origin's tip through mesh-follow-main.sh, which
+# swe-pod) goes on main at origin's tip through mesh-follow-main.sh, when due
+# (MESH_FOLLOW_SEC, below), which
 # leaves a checkout with work it could lose as it is; the bus's gitlink for it
 # is bookkeeping, never read. MESH_PRODUCT_TRACK is ignored. A memory space
 # (spaces/*, product/spec/memory-spaces.md §4.2) is updated only once this
@@ -81,6 +82,13 @@ set -uo pipefail
 
 REPO="${1:?repo path}"
 SCAN_DIR=$(cd "$(dirname "$0")" && pwd)
+
+# Every git network call here, and in the scripts it runs, gives up on a
+# stalled https remote (under 1000 B/s for 20 s) instead of overrunning the
+# park, and never waits on a credential prompt.
+: "${GIT_HTTP_LOW_SPEED_LIMIT:=1000}" "${GIT_HTTP_LOW_SPEED_TIME:=20}"
+: "${GIT_TERMINAL_PROMPT:=0}"
+export GIT_HTTP_LOW_SPEED_LIMIT GIT_HTTP_LOW_SPEED_TIME GIT_TERMINAL_PROMPT
 
 update_paths() {  # submodule paths a cycle updates, one per line, file order
   git config -f "$REPO/.gitmodules" --get-regexp '^submodule\..*\.path$' \
@@ -130,6 +138,22 @@ SECONDS=0
 MC_PARENT=$PPID  # a heartbeat is never written once this caller is orphaned
 MC_PUSH_PENDING=1  # a scan with a commit not on origin makes one push attempt
 MC_HEARTBEAT_PUSHES=1  # one push per heartbeat: the next scan's pull carries it
+
+# Code submodules (mesh-follow-main.sh, one fetch each) are followed only
+# when the bus pull brought commits (a task posted, a status written) or
+# MESH_FOLLOW_SEC (default MESH_HEARTBEAT_SEC, else 900) has passed since
+# the last follow; the time is kept in the bus's git dir, never committed.
+FOLLOW_SEC="${MESH_FOLLOW_SEC:-${MESH_HEARTBEAT_SEC:-900}}"
+case "$FOLLOW_SEC" in ''|*[!0-9]*) FOLLOW_SEC=900 ;; esac
+FOLLOW_STAMP=$(git -C "$REPO" rev-parse --absolute-git-dir 2>/dev/null)
+[ -n "$FOLLOW_STAMP" ] && FOLLOW_STAMP="$FOLLOW_STAMP/mesh-follow-main.last"
+follow_due() {  # follow_due <yes|no: the pull moved the bus>
+  local last
+  [ "$1" = yes ] && return 0
+  last=$(cat "$FOLLOW_STAMP" 2>/dev/null) || return 0
+  case "$last" in ''|*[!0-9]*) return 0 ;; esac
+  [ $(( $(date +%s) - last )) -ge "$FOLLOW_SEC" ]
+}
 
 fm() {  # fm <key> <file> -> first frontmatter value for key
   sed -n "s/^$1:[[:space:]]*//p" "$2" | head -1
@@ -240,12 +264,18 @@ while :; do
   # rebase this pull starts and that stops on a conflict is aborted, so the
   # checkout is never left mid-rebase; the local commit stays as it was. A
   # rebase or merge already in progress (by hand, say) is left alone: no pull.
+  head_before=$(git -C "$REPO" rev-parse -q --verify HEAD 2>/dev/null)
   if ! mc_in_progress; then
     mc_lift_gitlinks
     git -C "$REPO" pull --rebase --quiet >/dev/null 2>&1 || \
       git -C "$REPO" rebase --abort >/dev/null 2>&1 || true
     mc_restore_gitlinks
   fi
+  moved=no
+  [ "$(git -C "$REPO" rev-parse -q --verify HEAD 2>/dev/null)" != "$head_before" ] &&
+    moved=yes
+  follow=no
+  follow_due "$moved" && follow=yes
   # One submodule per call, so one bad path never blocks the rest. stdin is
   # /dev/null so git cannot read the path list the loop is iterating.
   while IFS= read -r p; do
@@ -254,14 +284,18 @@ while :; do
       spaces/*)  # initialized space: follow its branch tip, keep local commits
         git -C "$REPO" submodule update --remote --merge --quiet -- "$p" \
           </dev/null 2>/dev/null || true ;;
-      *)  # a code submodule: on main at origin's tip; its stderr is dropped
-        # here, and check-ready.sh names one left detached or behind
+      *)  # a code submodule, when due: on main at origin's tip; its stderr
+        # is dropped here, and check-ready.sh names one left detached or behind
+        [ "$follow" = yes ] || continue
         bash "$SCAN_DIR/mesh-follow-main.sh" "$REPO" "$p" \
           </dev/null >/dev/null 2>&1 || true ;;
     esac
   done <<EOF
 $(update_paths)
 EOF
+  if [ "$follow" = yes ] && [ -n "$FOLLOW_STAMP" ]; then
+    date +%s > "$FOLLOW_STAMP" 2>/dev/null || true
+  fi
 
   # layout check: bus stamp vs product's expected layout (unstamped -> 0)
   BUS=$(cat "$REPO/BUS_LAYOUT" 2>/dev/null || echo 0)
