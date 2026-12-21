@@ -16,6 +16,7 @@ from typing import Dict, List, Optional
 
 FIELD = re.compile(r"^([A-Za-z_][\w-]*):\s?(.*)$")
 FND = re.compile(r"\bfnd-\d{8}T\d{4}Z-[0-9a-f]{4}\b")
+UTC = re.compile(r"\d{8}T\d{4}Z")
 
 
 def front(path: Path) -> Dict[str, object]:
@@ -47,6 +48,12 @@ def records(space: Path, sub: str) -> List[Dict[str, object]]:
         return []
     recs = [front(p) for p in sorted(folder.glob("*.md"))]
     return sorted((r for r in recs if "id" in r), key=lambda r: str(r["id"]))
+
+
+def utc_of(rid: str) -> str:
+    """The UTC minute in a record id (YYYYMMDDTHHMMZ), or ""."""
+    m = UTC.search(rid)
+    return m.group(0) if m else ""
 
 
 def as_list(val: object) -> List[str]:
@@ -86,6 +93,8 @@ def build(space: Path, today: str) -> List[str]:
     flags = []  # type: List[str]
     by_id = {str(f["id"]): f for f in finds}
     status = {fid: "extracted" for fid in by_id}
+    expiry = {fid: str(f.get("stale_after", "9999")) for fid, f in by_id.items()}
+    touched = {}  # type: Dict[str, str]
     events = []
     for v in vers:
         ids = as_list(v.get("findings")) or FND.findall(str(v["_body"]))
@@ -105,8 +114,11 @@ def build(space: Path, today: str) -> List[str]:
                 res = str(rec.get("result", "verified"))
                 status[fid] = {"corrected": "superseded",
                                "failed": "failed"}.get(res, "verified")
+                if res == "verified" and rec.get("stale_after"):
+                    expiry[fid] = str(rec["stale_after"])
             else:
                 status[fid] = str(rec.get("status", status[fid]))
+            touched[fid] = max(touched.get(fid, ""), utc_of(eid))
     for s in syns:
         for cid in re.findall(r"\b(?:src|rpt|svy)-\d{8}T\d{4}Z-[0-9a-f]{4}",
                               str(s["_body"])):
@@ -117,7 +129,7 @@ def build(space: Path, today: str) -> List[str]:
     rows = ["| id | aliases | title | questions | status | strength | stale |",
             "|---|---|---|---|---|---|---|"]
     for fid, f in by_id.items():
-        stale = "yes" if str(f.get("stale_after", "9999")) < today else ""
+        stale = "yes" if expiry[fid] < today else ""
         rows.append(f"| {fid} | {', '.join(as_list(f.get('aliases')))} | "
                     f"{f.get('title', '')} | "
                     f"{', '.join(as_list(f.get('questions')))} | "
@@ -129,7 +141,7 @@ def build(space: Path, today: str) -> List[str]:
     for s in syns:
         superseded.update(as_list(s.get("supersedes")))
     qrows = ["| Q | question | synthesis | confidence | findings by status "
-             "| open questions |", "|---|---|---|---|---|---|"]
+             "| open questions | update due |", "|---|---|---|---|---|---|---|"]
     for qid, text in charter_questions(space):
         live = [s for s in syns if qid in as_list(s.get("question"))
                 and str(s["id"]) not in superseded]
@@ -140,14 +152,23 @@ def build(space: Path, today: str) -> List[str]:
                 counts[status[fid]] = counts.get(status[fid], 0) + 1
         tally = ", ".join(f"{k} {n}" for k, n in sorted(counts.items()))
         nq = sum(1 for o in oqs if qid in as_list(o.get("questions")))
+        on_q = [fid for fid, f in by_id.items()
+                if qid in as_list(f.get("questions"))]
+        since = utc_of(str(syn["id"])) if syn else ""
+        due = any(expiry[fid] < today for fid in on_q) or any(
+            max(touched.get(fid, ""), utc_of(fid)) > since for fid in on_q)
         qrows.append(f"| {qid} | {text} | {syn['id'] if syn else ''} | "
                      f"{syn.get('confidence', '') if syn else ''} | "
-                     f"{tally or 'none'} | {nq} |")
+                     f"{tally or 'none'} | {nq} | {'yes' if due else ''} |")
     last = rpts[-1] if rpts else None
     watermark = (f"{last['id']}, as of {last.get('as_of', '')}" if last
                  else "no report yet")
+    sweeps = [s for s in records(space, "surveys") if s.get("refs_through")]
+    refs = (str(sweeps[-1]["refs_through"]) if sweeps
+            else "no library sweep yet")
     (space / "STATUS.md").write_text(
-        head + f"# Status\n\nAs of {stamp}. Last report: {watermark}.\n\n"
+        head + f"# Status\n\nAs of {stamp}. Last report: {watermark}. "
+        f"Refs swept through: {refs}.\n\n"
         + "\n".join(qrows) + "\n")
     return flags
 

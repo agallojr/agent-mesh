@@ -1,6 +1,8 @@
 # The research layer of a Project Space
 
-- version: research-layer@1 (2026-12-17)
+- version: research-layer@1 (2026-12-17; §8 Refresh and the optional
+  `stale_after`, `refs_since` and `refs_through` fields added 2026-12-21,
+  compatible with @1)
 - single source for the research layer: its files, categories, record
   formats and checks. The role that works it, `user.researcher`, is the
   operator's own and lives in core, at
@@ -107,9 +109,13 @@ A finding imported from elsewhere keeps its original verification text in a
 
 ### Verification
 
-Front-matter: `findings` (ids), `result` (verified, corrected, failed).
-Body: what was re-read, at which locator, and any correction. A correction
-never edits the finding; it supersedes it with a new finding.
+Front-matter: `findings` (ids), `result` (verified, corrected, failed),
+and, for a `verified` result, an optional `stale_after` (an ISO date): the
+finding's new expiry, since the finding itself is never edited. A
+finding's effective `stale_after` is that of its newest `verified`
+verification that sets one, else its own. Body: what was re-read, at which
+locator, and any correction. A correction never edits the finding; it
+supersedes it with a new finding.
 
 ### Appraisal
 
@@ -132,10 +138,13 @@ finding or synthesis id.
 ### Survey
 
 Front-matter: `questions`, `indexes` (library, arXiv, Crossref, OpenAlex,
-...). Body: the selection rule and search strings used, the sources found,
-included and excluded with a reason each, and the **reading proposal**: the
-sources the library lacks, ranked. The operator picks from it; picked
-sources enter the library through the ref queue, never through the survey.
+...), and for a library sweep `refs_since` and `refs_through`: the ref ids
+the sweep began after and ended at (refs ids sort by date), so the next
+sweep starts where this one stopped. Body: the selection rule and search
+strings used, the sources found, included and excluded with a reason each,
+and the **reading proposal**: the sources the library lacks, ranked. The
+operator picks from it; picked sources enter the library through the ref
+queue, never through the survey.
 
 ### Journal
 
@@ -163,5 +172,37 @@ The writer and the librarian check the rest by reading:
 `FINDINGS.md`: one row per finding: id, aliases, title, questions, current
 status (from verifications and appraisals), strength, stale flag.
 `STATUS.md`: per question, the current synthesis and its confidence, counts
-of findings by status, open questions, and the as-of watermark of the last
-report. Both are rebuilt from the records.
+of findings by status, open questions, and whether an update is due (§8);
+then the as-of watermark of the last report and the `refs_through` of the
+last library sweep. The stale flag uses each finding's effective
+`stale_after` (§5, Verification). Both are rebuilt from the records.
+
+## 8. Refresh
+
+A refresh brings a space's understanding up to date. It runs only when the
+operator asks for one, never on a schedule or a trigger.
+
+- **Refs do not time out; analysis does.** A library ref is a stored
+  source and stays as it is. Findings expire at their effective
+  `stale_after`, and a synthesis is out of date once a finding on its
+  question has changed since it was written: a new verified finding, a
+  new verification or appraisal, or a finding that expired. New
+  understanding updates the analysis by new records that supersede, never
+  by edits.
+- **Sources.** New library refs, always: the refs filed after the last
+  library sweep's `refs_through`. A general web search only when the
+  operator asks for it in the same request, and then only as a reading
+  proposal: a source the library lacks enters through the ref queue on
+  the operator's pick, never straight into a finding.
+- **Two sessions.** A session never verifies its own findings, so a
+  refresh is two researcher sessions. The first sweeps, extracts and
+  re-verifies expired findings that other sessions wrote; the second,
+  fresh, verifies the first's new findings and any expired ones the
+  first wrote, appraises, writes the new
+  synthesis versions and the delta report.
+- **Renewal.** A re-verification that finds an expired finding still holds
+  is `verified` with a new `stale_after`; one that finds it wrong is
+  `corrected` with a superseding finding, or `failed`.
+- **Close.** The second session's delta report states what changed and its
+  `as_of`; `STATUS.md` then shows no question with an update due, except
+  those the report names as waiting on a reading proposal.
