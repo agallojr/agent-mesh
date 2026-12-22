@@ -174,6 +174,13 @@ the equations and numbers that carry the conclusions).
 Optional: the topic/work this serves; link related library records by `id`.
 ```
 
+**Length leniency.** The word counts above are targets, not hard caps. A section
+may run up to 20% over its upper bound without being cut down: the overview up to
+~420 words, the technical summary up to ~900 words. Do not trim load-bearing
+content just to land under the target. Past 20% over, tighten. The leniency covers
+the upper word bounds only; the paragraph count and the headline-number limit are
+unchanged.
+
 The paper itself is the standard; the **technical summary** is the specialist
 distillation and the **semi-technical overview** is the wider-audience one. A
 non-paper resource (page, slide, image) may collapse these into a single
